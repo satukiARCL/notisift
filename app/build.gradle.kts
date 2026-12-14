@@ -56,6 +56,15 @@ android {
         buildConfigField("boolean", "DEMO", "false")
     }
     signingConfigs {
+        val fixedDebugKeystore = rootProject.file("keys/debug.keystore")
+        if (fixedDebugKeystore.exists()) {
+            getByName("debug") {
+                storeFile = fixedDebugKeystore
+                storePassword = System.getenv("ANDROID_DEBUG_KEYSTORE_PASS")?.ifBlank { null } ?: "android"
+                keyAlias = System.getenv("ANDROID_DEBUG_KEY_ALIAS")?.ifBlank { null } ?: "androiddebugkey"
+                keyPassword = System.getenv("ANDROID_DEBUG_KEY_PASS")?.ifBlank { null } ?: "android"
+            }
+        }
         if (hasReleaseKey) create("release") {
             storeFile = rootProject.file(signing.getValue("storeFile"))
             storePassword = signing.getValue("storePassword")

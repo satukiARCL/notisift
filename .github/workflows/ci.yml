@@ -16,9 +16,54 @@ jobs:
           ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            mkdir -p keys
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > keys/debug.keystore
+            keytool -list -keystore keys/debug.keystore -storepass android -alias androiddebugkey
           fi
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify APK uses fixed debug keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_B64" ]; then exit 0; fi
+          python3 - <<'PY'
+          import hashlib, struct, subprocess, sys
+          ks_der = subprocess.check_output([
+              "keytool", "-exportcert",
+              "-keystore", "keys/debug.keystore",
+              "-storepass", "android",
+              "-alias", "androiddebugkey",
+          ])
+          ks_sha = hashlib.sha256(ks_der).hexdigest().upper()
+          data = open("app/build/outputs/apk/debug/app-debug.apk", "rb").read()
+          eocd = data.rfind(b"PK\x05\x06")
+          cd_offset = struct.unpack_from("<I", data, eocd + 16)[0]
+          magic_pos = cd_offset - 16
+          assert data[magic_pos:cd_offset] == b"APK Sig Block 42", "Missing APK v2 signature block"
+          size_of_block = struct.unpack_from("<Q", data, magic_pos - 8)[0]
+          pos = cd_offset - size_of_block
+          end = magic_pos - 8
+          apk_shas = []
+          while pos < end:
+              plen = struct.unpack_from("<Q", data, pos)[0]; pos += 8
+              pid = struct.unpack_from("<I", data, pos)[0]
+              pval = data[pos + 4:pos + plen]; pos += plen
+              if pid == 0x7109871a:
+                  s_off = 4 + 4
+                  signed_len = struct.unpack_from("<I", pval, s_off)[0]; s_off += 4
+                  sd = pval[s_off:s_off + signed_len]
+                  d_len = struct.unpack_from("<I", sd, 0)[0]
+                  c_off = 4 + d_len
+                  cs_len = struct.unpack_from("<I", sd, c_off)[0]; c_off += 4
+                  c_end = c_off + cs_len
+                  while c_off < c_end:
+                      cl = struct.unpack_from("<I", sd, c_off)[0]; c_off += 4
+                      apk_shas.append(hashlib.sha256(sd[c_off:c_off + cl]).hexdigest().upper())
+                      c_off += cl
+          print("Keystore SHA256:", ks_sha)
+          print("APK v2 SHA256s:", apk_shas)
+          if ks_sha not in apk_shas:
+              sys.exit(f"Signature mismatch! expected {ks_sha}, got {apk_shas}")
+          PY
       - uses: actions/upload-artifact@v4
         with: { name: notisift-debug, path: app/build/outputs/apk/debug/*.apk }
