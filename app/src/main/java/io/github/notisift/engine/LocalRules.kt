@@ -8,6 +8,9 @@ object LocalRules {
     private val protectedAndroidCategories = setOf(
         "call", "alarm", "reminder", "event", "navigation", "transport", "stopwatch", "progress", "sys", "service", "missed_call", "location_sharing",
     )
+    val strictProtectedAndroidCategories = setOf(
+        "call", "missed_call", "alarm", "stopwatch", "navigation", "progress", "sys", "service", "location_sharing",
+    )
 
     private val codeOptions = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     private const val CODE = "(?:[A-Z]-)?\\d{3,4}[- ]?\\d{0,4}"
@@ -17,25 +20,33 @@ object LocalRules {
         Regex("\\b(otp|one[- ]time|verification|verify|security|login|sign[- ]?in|passcode|2fa|auth(entication)?)\\b.{0,60}?\\b$CODE4\\b", codeOptions),
         Regex("\\b(code|pin|otp|passcode|password)\\b\\W{0,20}(is|was|:|：)?\\W{0,10}$CODE\\b", codeOptions),
         Regex("\\b$CODE4\\b.{0,40}?\\b(is your|is the|code|otp|passcode|to (sign|log) ?in|to verify|to confirm)\\b", codeOptions),
+        Regex("(認証コード|確認コード|ワンタイムパスワード|セキュリティコード|パスコード|認証番号)\\D{0,25}$CODE4", codeOptions),
+        Regex("$CODE4\\D{0,25}(認証コード|確認コード|ワンタイムパスワード|入力してください)", codeOptions),
     )
     private val chatCategories = setOf("msg", "call", "missed_call")
     /** SMS short codes ("64519") and all-caps brand senders ("TEMU", "AMZN-ALERTS") are businesses, not people. */
     private val businessSender = Regex("^(\\d{3,6}|[A-Z0-9&_\\-]{2,15})$")
+    private val jpBusinessSender = Regex(
+        "(?:公式|NEWS|ニュース|事務局|サポート|インフォメーション|お知らせ|ジャパン|ストア|モール)|(?:店|支店|本店)$",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val securityWords = Regex(
-        "\\b(new sign[- ]?in|unusual (activity|login)|password (was )?changed|suspicious|fraud alert|security alert)\\b",
+        "(\\b(new sign[- ]?in|unusual (activity|login)|password (was )?changed|suspicious|fraud alert|security alert)\\b|新しいログイン|不正なアクセス|パスワードが変更|ログイン通知|不審なアクティビティ)",
         RegexOption.IGNORE_CASE,
     )
 
     /** Returns a KEEP verdict if the notification must never be touched, else null. */
-    fun protect(n: NotificationInput): Verdict? = when {
+    fun protect(n: NotificationInput, strictOnly: Boolean = false): Verdict? = when {
         n.isOngoing || !n.isClearable -> Verdict(Action.KEEP, Category.SYSTEM, 1.0, Source.PROTECTED, "Ongoing or not dismissible")
         n.hasMediaSession -> Verdict(Action.KEEP, Category.OTHER, 1.0, Source.PROTECTED, "Media playback")
         n.isSensitive -> Verdict(Action.KEEP, Category.SECURITY, 1.0, Source.OTP, "Hidden by Android (likely a code)")
-        n.androidCategory in protectedAndroidCategories ->
+        strictOnly && n.androidCategory in strictProtectedAndroidCategories ->
             Verdict(Action.KEEP, Category.CALLS_ALERTS, 1.0, Source.PROTECTED, "Android category: ${n.androidCategory}")
-        isCode(n) -> Verdict(Action.KEEP, Category.SECURITY, 1.0, Source.OTP, "Looks like a verification code")
-        securityWords.containsMatchIn(n.title + " " + n.text) -> Verdict(Action.KEEP, Category.SECURITY, 1.0, Source.OTP, "Security alert")
+        !strictOnly && n.androidCategory in protectedAndroidCategories ->
+            Verdict(Action.KEEP, Category.CALLS_ALERTS, 1.0, Source.PROTECTED, "Android category: ${n.androidCategory}")
+        !strictOnly && isCode(n) -> Verdict(Action.KEEP, Category.SECURITY, 1.0, Source.OTP, "Looks like a verification code")
+        !strictOnly && securityWords.containsMatchIn(n.title + " " + n.text) -> Verdict(Action.KEEP, Category.SECURITY, 1.0, Source.OTP, "Security alert")
         else -> null
     }
 
@@ -49,7 +60,11 @@ object LocalRules {
         return otp.any { it.containsMatchIn(s) }
     }
 
-    private fun fromBusiness(n: NotificationInput) = businessSender.matches(n.title.trim())
+    fun fromBusiness(n: NotificationInput): Boolean {
+        val title = n.title.trim()
+        if (businessSender.matches(title)) return true
+        return !title.contains(':') && !title.contains('：') && jpBusinessSender.containsMatchIn(title)
+    }
 
     /** Chats and calls from real people. Never sent to the model; removed only by an explicit per-app choice or correction. */
     fun isConversation(n: NotificationInput): Boolean =
@@ -81,23 +96,23 @@ object LocalRules {
 /** Offline classifier used when no model is configured, and to label policy-driven decisions. */
 object Heuristics {
     private val promo = Regex(
-        "(\\d+\\s?% off|\\bsale\\b|\\bdeal(s)?\\b|coupon|promo|discount|limited[- ]time|offer|cashback|free shipping|flash|exclusive|don'?t miss|last chance|% ?off|save \\$|\\bbuy\\b|shop now|new arrivals|recommended for you|you might like|trending)",
+        "(\\d+\\s?% off|\\bsale\\b|\\bdeal(s)?\\b|coupon|promo|discount|limited[- ]time|offer|cashback|free shipping|flash|exclusive|don'?t miss|last chance|% ?off|save \\$|\\bbuy\\b|shop now|new arrivals|recommended for you|you might like|trending|セール|クーポン|ポイント還元|ポイントバック|最大\\s*\\d+%|お買い得|チラシ|抽選|プレゼント|キャンペーン|無料券|おすすめ商品|おトク|お得|期間限定|終了間近|割引|特典|タイムセール)",
         RegexOption.IGNORE_CASE,
     )
-    private val orders = Regex("(order|shipped|delivered|out for delivery|package|tracking|arriving|dispatched|pickup)", RegexOption.IGNORE_CASE)
-    private val finance = Regex("(debited|credited|payment|transaction|balance|statement|invoice|bill due|\\$\\d|₹|€|£|refund)", RegexOption.IGNORE_CASE)
-    private val social = Regex("(liked|commented|followed|mentioned you|tagged you|reacted|new follower|shared a|posted|story|went live)", RegexOption.IGNORE_CASE)
-    private val system = Regex("(update available|updated|backup|storage|battery|sync|downloaded|installed)", RegexOption.IGNORE_CASE)
+    private val orders = Regex("(order|shipped|delivered|out for delivery|package|tracking|arriving|dispatched|pickup|発送|配送|配達|お届け|到着|出荷|追跡|受け取り|注文確定|取引メッセージ|購入されました|出品)", RegexOption.IGNORE_CASE)
+    private val finance = Regex("(debited|credited|payment|transaction|balance|statement|invoice|bill due|\\$\\d|₹|€|£|refund|お支払い|引き落とし|ご請求|利用明細|振込|入金|出金|決済完了|残高|返金|口座|カード利用|予定金額)", RegexOption.IGNORE_CASE)
+    private val social = Regex("(liked|commented|followed|mentioned you|tagged you|reacted|new follower|shared a|posted|story|went live|いいね|フォロー|コメント|リプライ|リポスト|メンション)", RegexOption.IGNORE_CASE)
+    private val system = Regex("(update available|updated|backup|storage|battery|sync|downloaded|installed|アップデート|バックアップ|充電完了|同期)", RegexOption.IGNORE_CASE)
 
     /** Money actually moving or owed (payments, debits, balances, bills), as opposed to price alerts or card offers. */
     fun isMoneyMovement(n: NotificationInput): Boolean = finance.containsMatchIn(n.title + " " + n.text)
 
-    private val markets = Regex("(price alert|\\bstocks?\\b|\\bshares\\b|crypto|bitcoin|\\bbtc\\b|watchlist|52[- ]week|market (open|close)|limit order|order filled|options? expir)", RegexOption.IGNORE_CASE)
-    private val travel = Regex("(flight|boarding|\\bgate\\b|check[- ]in|itinerary|your (ride|driver)|driver is|reservation|hotel|booking|departure|how was )", RegexOption.IGNORE_CASE)
-    private val home = Regex("(motion detected|person detected|doorbell|someone is at|garage|thermostat|vacuum|\\bunlocked\\b|sentry|charging (complete|stopped)|vehicle)", RegexOption.IGNORE_CASE)
-    private val health = Regex("(\\bsteps\\b|workout|walk detected|heart rate|sleep score|calories|exercise|activity goal|time to stand|medication)", RegexOption.IGNORE_CASE)
-    private val media = Regex("(new episode|now streaming|watch now|playlist|podcast|new video|live now|premiere|new album|season \\d)", RegexOption.IGNORE_CASE)
-    private val news = Regex("(breaking|headline|°|weather|forecast|\\brain\\b|storm|\\bnba\\b|\\bnfl\\b|\\bmlb\\b|\\bnhl\\b|premier league|final score| vs\\.? )", RegexOption.IGNORE_CASE)
+    private val markets = Regex("(price alert|\\bstocks?\\b|\\bshares\\b|crypto|bitcoin|\\bbtc\\b|watchlist|52[- ]week|market (open|close)|limit order|order filled|options? expir|株価|約定|価格アラート)", RegexOption.IGNORE_CASE)
+    private val travel = Regex("(flight|boarding|\\bgate\\b|check[- ]in|itinerary|your (ride|driver)|driver is|reservation|hotel|booking|departure|how was |搭乗|予約|運行情報)", RegexOption.IGNORE_CASE)
+    private val home = Regex("(motion detected|person detected|doorbell|someone is at|garage|thermostat|vacuum|\\bunlocked\\b|sentry|charging (complete|stopped)|vehicle|動体検知|施錠|解錠)", RegexOption.IGNORE_CASE)
+    private val health = Regex("(\\bsteps\\b|workout|walk detected|heart rate|sleep score|calories|exercise|activity goal|time to stand|medication|歩数|ワークアウト|睡眠スコア)", RegexOption.IGNORE_CASE)
+    private val media = Regex("(new episode|now streaming|watch now|playlist|podcast|new video|live now|premiere|new album|season \\d|動画投稿|ショート投稿|生放送|ライブ配信|新着動画|プレミア公開|エピソード)", RegexOption.IGNORE_CASE)
+    private val news = Regex("(breaking|headline|°|weather|forecast|\\brain\\b|storm|\\bnba\\b|\\bnfl\\b|\\bmlb\\b|\\bnhl\\b|premier league|final score| vs\\.? |速報|ニュース|天気|予報|警報|注意報|地震|降水)", RegexOption.IGNORE_CASE)
     private val school = Regex("(assignment|homework|\\bgrades?\\b|teacher|\\bschool\\b|classroom|report card|field trip)", RegexOption.IGNORE_CASE)
     private val work = Regex("(meeting|invit(e|ation)|standup|deadline|pull request|review requested|\\bticket\\b|shared a (doc|file))", RegexOption.IGNORE_CASE)
 

@@ -57,14 +57,26 @@ data class AppSettings(
     val smartGroups: Boolean = true,
     /** Hours waiting rows appear in the drawer, "9,18"; "" = as they arrive (see LaterSchedule). */
     val laterTimes: String = "",
-    /** One AI-written line on each waiting group in the drawer. Off by default: it sends those notifications to the AI. */
-    val aiSummaries: Boolean = false,
+    /** One AI-written line on each waiting group in the drawer. */
+    val aiSummaries: Boolean = true,
     /** The phone's own AI (Gemini Nano), where the phone has it: summaries and learning while NotiSift is open. */
     val onDeviceAi: Boolean = true,
     /** Chats the user said "Not now" to when asked to quiet them, one key per line. */
     val chatTipsSkipped: String = "",
     /** Home leads with the notifications: a one-line status, tiers pinned on scroll, slim tips. Off = the classic cards. */
     val compactHome: Boolean = true,
+    /** Send chats, finance and emails to AI too (keeping only calls/alarms/ongoing/sensitive protected). */
+    val allowAiForAll: Boolean = true,
+    /** Enhanced 60-minute fuzzy similarity and repetitive burst deduplication. */
+    val fuzzyDedupe: Boolean = true,
+    /** Periodic Japanese AI digest interval in hours (0 = off). */
+    val digestIntervalHours: Int = 2,
+    /** Minimum unread Later entries before auto-posting a Japanese AI digest. */
+    val digestMinCount: Int = 5,
+    /** Quiet hours start (0..23) for auto AI digest. */
+    val digestQuietStartHour: Int = 23,
+    /** Quiet hours end (0..23) for auto AI digest. */
+    val digestQuietEndHour: Int = 7,
 ) {
     val modelConfig: ModelConfig get() = ProviderDetector.resolve(provider, apiKey, baseUrl, model, BuildConfig.ENV_API_KEY_NAME)
 
@@ -72,6 +84,8 @@ data class AppSettings(
         /** One set of limits for the sliders, the stored value and an imported backup. */
         val THRESHOLD_RANGE = 0.5..0.95
         val RETENTION_DAYS = 1..90
+        val DIGEST_INTERVAL_RANGE = 0..12
+        val DIGEST_MIN_COUNT_RANGE = 1..50
     }
 
     override fun toString() = "AppSettings(provider=$provider, model=$model, observe=$observe, apiKey=<redacted>)"
@@ -86,6 +100,8 @@ data class AppSettings(
         chatRules = ChatRules.parse(chatRules),
         myNames = myNames.split(',').map { it.trim() }.filter { it.isNotEmpty() },
         smartGroups = smartGroups,
+        allowAiForAll = allowAiForAll,
+        fuzzyDedupe = fuzzyDedupe,
     )
 }
 
@@ -118,6 +134,12 @@ class SettingsStore(private val context: Context) {
         val onDeviceAi = booleanPreferencesKey("on_device_ai")
         val chatTipsSkipped = stringPreferencesKey("chat_tips_skipped")
         val compactHome = booleanPreferencesKey("compact_home")
+        val allowAiForAll = booleanPreferencesKey("allow_ai_for_all")
+        val fuzzyDedupe = booleanPreferencesKey("fuzzy_dedupe")
+        val digestIntervalHours = intPreferencesKey("digest_interval_hours")
+        val digestMinCount = intPreferencesKey("digest_min_count")
+        val digestQuietStartHour = intPreferencesKey("digest_quiet_start_hour")
+        val digestQuietEndHour = intPreferencesKey("digest_quiet_end_hour")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map(::read)
@@ -152,6 +174,12 @@ class SettingsStore(private val context: Context) {
             onDeviceAi = p[K.onDeviceAi] ?: d.onDeviceAi,
             chatTipsSkipped = p[K.chatTipsSkipped] ?: d.chatTipsSkipped,
             compactHome = p[K.compactHome] ?: d.compactHome,
+            allowAiForAll = p[K.allowAiForAll] ?: d.allowAiForAll,
+            fuzzyDedupe = p[K.fuzzyDedupe] ?: d.fuzzyDedupe,
+            digestIntervalHours = p[K.digestIntervalHours] ?: d.digestIntervalHours,
+            digestMinCount = p[K.digestMinCount] ?: d.digestMinCount,
+            digestQuietStartHour = p[K.digestQuietStartHour] ?: d.digestQuietStartHour,
+            digestQuietEndHour = p[K.digestQuietEndHour] ?: d.digestQuietEndHour,
         )
     }
 
@@ -185,6 +213,12 @@ class SettingsStore(private val context: Context) {
         p[K.onDeviceAi] = s.onDeviceAi
         p[K.chatTipsSkipped] = s.chatTipsSkipped.take(20_000)
         p[K.compactHome] = s.compactHome
+        p[K.allowAiForAll] = s.allowAiForAll
+        p[K.fuzzyDedupe] = s.fuzzyDedupe
+        p[K.digestIntervalHours] = s.digestIntervalHours.coerceIn(AppSettings.DIGEST_INTERVAL_RANGE)
+        p[K.digestMinCount] = s.digestMinCount.coerceIn(AppSettings.DIGEST_MIN_COUNT_RANGE)
+        p[K.digestQuietStartHour] = s.digestQuietStartHour.coerceIn(0..23)
+        p[K.digestQuietEndHour] = s.digestQuietEndHour.coerceIn(0..23)
     }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {

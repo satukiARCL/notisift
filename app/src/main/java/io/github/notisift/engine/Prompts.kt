@@ -6,10 +6,13 @@ import io.github.notisift.llm.DecisionRequest
 /** The questions NotiSift asks a decision model. Same questions for decision APIs and chat models. */
 object Prompts {
     const val DEFAULT_RULES =
-        "Reduce noise. Keep messages from real people, calls, verification codes, payments, bills, bank alerts, " +
-            "deliveries arriving today, calendar events and anything time-sensitive. Bundle promotions, marketing, " +
-            "recommendations, social likes/follows, news digests and app tips. Block repetitive ads and game " +
-            "energy/reward reminders. When unsure, keep."
+        "Reduce noise for Japanese and English notifications. Keep direct messages from real people, calls, " +
+            "verification codes (認証コード/OTP), actual payments/debits/credit card bills (お支払い・ご請求・決済完了), " +
+            "deliveries arriving today or transaction chats (当日配送・取引連絡), calendar events and time-sensitive reminders. " +
+            "Bundle (Later) coupons, point-back promos, store flyers, recommendations, official/brand account broadcasts " +
+            "(公式アカウントの宣伝・チラシ・ニュース), breaking news, weather forecasts, frequent creator video uploads, and social likes/follows. " +
+            "Block (Junk) repetitive ads and game energy/reward reminders. Distinguish carefully between real money/delivery alerts " +
+            "and promotional messages even within the same app (e.g. PayPay, Gmail, Beeper, Rakuten, Mercari). When unsure, keep."
 
     /** Extra option on the action question; the engine treats it as KEEP. */
     const val UNSURE = "unsure"

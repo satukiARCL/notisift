@@ -14,8 +14,10 @@ import io.github.notisift.BuildConfig
 import io.github.notisift.MainActivity
 import io.github.notisift.R
 import io.github.notisift.SiftApp
+import io.github.notisift.data.AppSettings
 import io.github.notisift.data.Entry
 import io.github.notisift.engine.Category
+import io.github.notisift.engine.DigestSchedule
 import io.github.notisift.engine.Heuristics
 import io.github.notisift.engine.LaterSchedule
 import io.github.notisift.llm.GroupSummaries
@@ -44,6 +46,8 @@ class DigestNotifier(private val context: Context) {
     private val pacer = Pacer()
     val important = ImportantStack(context, manager, pacer) { open(Tier.LATER, null) }
     private val summaries = GroupSummaries({ request -> app.summarizer()?.invoke(request) })
+    private val digestPrefs by lazy { context.getSharedPreferences("ai_digest", Context.MODE_PRIVATE) }
+    private val digestLock = Mutex()
 
     init {
         // Older builds had per-tier digest and junk channels; one quiet line replaces them.
@@ -55,6 +59,13 @@ class DigestNotifier(private val context: Context) {
             NotificationChannel(DIGEST_CHANNEL, "Waiting groups", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Silent groups of notifications waiting in NotiSift"
                 setShowBadge(false)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(AI_DIGEST_CHANNEL, "AI日本語ダイジェスト", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "一定間隔または手動で生成される未読 Later 通知の日本語要約"
+                setSound(null, null)
+                enableVibration(false)
             },
         )
         manager.deleteNotificationChannel("restored")
@@ -103,9 +114,12 @@ class DigestNotifier(private val context: Context) {
         // "Later at set times": what arrived after the latest delivery time waits for the next one.
         val cutoff = LaterSchedule.lastSlot(now, LaterSchedule.parse(settings?.laterTimes.orEmpty()))
         // Settings not loaded yet (process start): leave any armed alarm alone rather than cancel it.
-        if (settings != null) LaterAlarm.schedule(context, LaterSchedule.nextSlot(now, LaterSchedule.parse(settings.laterTimes)))
+        if (settings != null) LaterAlarm.schedule(context, nextWakeTime(now, settings))
         val later = regroup(app.dao.removedEntriesSince(since).filter { Tier.of(it.action) == Tier.LATER && (cutoff == null || it.postedAt <= cutoff) })
         summarizeLater(later, byDay)
+        if (settings != null && settings.digestIntervalHours > 0) {
+            app.scope.launch { runCatching { runAiDigest(force = false) } }
+        }
         val groups = if (byDay) emptyList() else later.groupBy { Category.fromId(it.category) }.entries.sortedByDescending { it.value.size }
         val days = if (byDay) drawerDays(later, Entry::postedAt, now, MAX_DAY_STACKS) else emptyList()
         val stacks = days.map { day -> day to topGroups(day.items, MAX_DAY_GROUPS) { Category.fromId(it.category) } }
@@ -230,27 +244,96 @@ class DigestNotifier(private val context: Context) {
         pacer.notifyIfChanged(manager, TAG, DAY_BASE + slot, summary)
     }
 
-    /** Groups whose content is never sent for a summary: codes and money stay on the phone. */
-    private val keptOnPhone = setOf(Category.SECURITY, Category.FINANCE)
+    /** Groups whose content is never sent for a summary unless allowAiForAll is enabled. */
+    private fun keptOnPhone(): Set<Category> =
+        if (app.settings.value?.allowAiForAll == true) emptySet() else setOf(Category.SECURITY, Category.FINANCE)
 
     private fun summaryKey(category: Category, day: String?) = "${day.orEmpty()}|${category.id}"
 
     private fun aiLine(category: Category, entries: List<Entry>, day: String? = null): String? =
-        if (app.settings.value?.let { it.aiSummaries || it.onDeviceAi } == true && category !in keptOnPhone && entries.size >= GroupSummaries.MIN_ITEMS) summaries.cached(summaryKey(category, day), entries) else null
+        if (app.settings.value?.let { it.aiSummaries || it.onDeviceAi } == true && category !in keptOnPhone() && entries.size >= GroupSummaries.MIN_ITEMS) summaries.cached(summaryKey(category, day), entries) else null
 
     /** Asks for fresh lines in the background; the drawer refreshes again when one arrives. */
     private fun summarizeLater(later: List<Entry>, byDay: Boolean) {
         if (app.summarizer() == null) return
         val now = System.currentTimeMillis()
+        val blocked = keptOnPhone()
         val groups = if (byDay) drawerDays(later, Entry::postedAt, now, MAX_DAY_STACKS).flatMap { day ->
             day.items.groupBy { Category.fromId(it.category) }.map { (c, list) -> Triple(summaryKey(c, day.title), c, list) }
         } else later.groupBy { Category.fromId(it.category) }.map { (c, list) -> Triple(summaryKey(c, null), c, list) }
-        val stale = groups.filter { (key, c, list) -> c !in keptOnPhone && summaries.isStale(key, list) }
+        val stale = groups.filter { (key, c, list) -> c !in blocked && summaries.isStale(key, list) }
         if (stale.isEmpty()) return
         app.scope.launch {
             val fresh = stale.map { (key, c, list) -> summaries.summarize(key, c.label, list) }
             if (fresh.any { it }) requestRefresh()
         }
+    }
+
+    private fun nextWakeTime(now: Long, settings: AppSettings): Long? {
+        val laterNext = LaterSchedule.nextSlot(now, LaterSchedule.parse(settings.laterTimes))
+        val lastDigest = digestPrefs.getLong(PREF_LAST_TIME, 0L)
+        val digestNext = DigestSchedule.nextDigestTime(
+            nowMs = now,
+            lastDigestMs = lastDigest,
+            intervalHours = settings.digestIntervalHours,
+            quietStart = settings.digestQuietStartHour,
+            quietEnd = settings.digestQuietEndHour,
+        )
+        return listOfNotNull(laterNext, digestNext).minOrNull()
+    }
+
+    suspend fun runAiDigest(force: Boolean = false): String = digestLock.withLock {
+        val settings = app.awaitSettings()
+        val now = System.currentTimeMillis()
+        val entries = app.dao.removedEntriesSince(now - SiftApp.DAY_MS)
+            .filter { Tier.of(it.action) == Tier.LATER }
+        if (entries.isEmpty()) return@withLock "要約対象の Later 通知がありません"
+
+        val lastTime = digestPrefs.getLong(PREF_LAST_TIME, 0L)
+        val lastSig = digestPrefs.getInt(PREF_LAST_SIG, 0)
+        val sig = entries.map { it.id }.sorted().hashCode()
+
+        if (!force) {
+            val ready = DigestSchedule.shouldRunAutoDigest(
+                nowMs = now,
+                lastDigestMs = lastTime,
+                unreadCount = entries.size,
+                intervalHours = settings.digestIntervalHours,
+                minCount = settings.digestMinCount,
+                quietStart = settings.digestQuietStartHour,
+                quietEnd = settings.digestQuietEndHour,
+            )
+            if (!ready || sig == lastSig) return@withLock "skip"
+        }
+
+        val model = app.digestSummarizer()
+            ?: return@withLock "AIモデルが未設定です（Settings → Advanced で Gemini API キーを設定してください）"
+        val report = runCatching { model(GroupSummaries.digestRequest(entries)) }
+            .getOrNull()
+            ?.let(GroupSummaries::parseDigest)
+            ?: return@withLock "AI要約の生成に失敗しました"
+
+        val style = Notification.InboxStyle()
+            .setBigContentTitle("✨ AIダイジェスト (${entries.size}件)")
+            .addLine(report.headline)
+        report.bullets.forEach { bullet -> style.addLine("• $bullet") }
+
+        val notification = Notification.Builder(context, AI_DIGEST_CHANNEL)
+            .setSmallIcon(R.drawable.ic_sift)
+            .setContentTitle("✨ AIダイジェスト (${entries.size}件)")
+            .setContentText(report.headline)
+            .setStyle(style)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setWhen(now)
+            .setShowWhen(true)
+            .setContentIntent(open(Tier.LATER, null))
+            .build()
+
+        pacer.run { manager.notify(TAG, AI_DIGEST_ID, notification) }
+        digestPrefs.edit().putLong(PREF_LAST_TIME, now).putInt(PREF_LAST_SIG, sig).apply()
+        LaterAlarm.schedule(context, nextWakeTime(now, settings))
+        return@withLock "✨ ${entries.size}件の日本語ダイジェストを配信しました"
     }
 
     private fun lineFor(e: Entry, showGroup: Boolean) =
@@ -413,9 +496,13 @@ class DigestNotifier(private val context: Context) {
 
     companion object {
         const val DIGEST_CHANNEL = "waiting"
+        const val AI_DIGEST_CHANNEL = "ai_digest"
         private const val GROUP = "notisift.waiting"
         private const val TAG = "digest"
         private const val SUMMARY_ID = 1000
+        private const val AI_DIGEST_ID = 1099
+        private const val PREF_LAST_TIME = "last_time"
+        private const val PREF_LAST_SIG = "last_sig"
         private const val RUNNING_ID = 3999
         private const val DAY_BASE = 3100
         private const val DAY_ROW_BASE = 3200

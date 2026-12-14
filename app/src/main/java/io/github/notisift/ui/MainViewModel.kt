@@ -181,6 +181,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast = _toast.asStateFlow()
 
+    private val _digestStatus = MutableStateFlow<String?>(null)
+    val digestStatus = _digestStatus.asStateFlow()
+
+    fun runDigestNow() = viewModelScope.launch {
+        _digestStatus.value = "日本語ダイジェストを作成中…"
+        val result = runCatching { app.digest.runAiDigest(force = true) }
+            .getOrElse { "エラー: ${it.message ?: it.javaClass.simpleName}" }
+        _digestStatus.value = result
+        _toast.value = result
+    }
+
     fun hasAccess() = SiftListener.hasAccess(app)
     fun consumeToast() { _toast.value = null }
 

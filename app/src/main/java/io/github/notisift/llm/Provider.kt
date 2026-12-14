@@ -37,7 +37,10 @@ enum class ProviderKind(
         "anthropic", "Anthropic", Protocol.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-haiku-5-5",
         listOf("claude-haiku-5-5", "claude-sonnet-5-5"),
     ),
-    GEMINI("gemini", "Google Gemini", Protocol.GEMINI, "https://generativelanguage.googleapis.com", "gemini-3.8-flash"),
+    GEMINI(
+        "gemini", "Google Gemini", Protocol.GEMINI, "https://generativelanguage.googleapis.com", "gemini-2.5-flash-lite",
+        listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"),
+    ),
     OPENROUTER("openrouter", "OpenRouter", Protocol.OPENAI_CHAT, "https://openrouter.ai/api/v1", ""),
     GROQ("groq", "Groq", Protocol.OPENAI_CHAT, "https://api.groq.com/openai/v1", ""),
     OLLAMA("ollama", "Ollama / LM Studio (local)", Protocol.OPENAI_CHAT, "http://192.168.0.10:11434/v1", "", needsKey = false),

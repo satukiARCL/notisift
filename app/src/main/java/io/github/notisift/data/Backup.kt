@@ -42,6 +42,12 @@ data class BackupSettings(
     val laterTimes: String = "",
     val aiSummaries: Boolean = false,
     val onDeviceAi: Boolean = true,
+    val allowAiForAll: Boolean = true,
+    val fuzzyDedupe: Boolean = true,
+    val digestIntervalHours: Int = 2,
+    val digestMinCount: Int = 5,
+    val digestQuietStartHour: Int = 23,
+    val digestQuietEndHour: Int = 7,
 )
 
 @Serializable
@@ -71,6 +77,12 @@ object Backup {
             groupByDay = settings.groupByDay, manageUnlistedApps = settings.manageUnlistedApps, retentionDays = settings.retentionDays,
             smartGroups = settings.smartGroups, laterTimes = settings.laterTimes, aiSummaries = settings.aiSummaries,
             onDeviceAi = settings.onDeviceAi,
+            allowAiForAll = settings.allowAiForAll,
+            fuzzyDedupe = settings.fuzzyDedupe,
+            digestIntervalHours = settings.digestIntervalHours,
+            digestMinCount = settings.digestMinCount,
+            digestQuietStartHour = settings.digestQuietStartHour,
+            digestQuietEndHour = settings.digestQuietEndHour,
         ),
         // Only apps you (or a suggestion you accepted) set: scan suggestions are redone on the new phone.
         apps = policies.filter { it.mode.isNotBlank() }.map { BackupApp(it.packageName, it.label, it.mode, it.instructions) },
@@ -94,6 +106,10 @@ object Backup {
                 chatRules = s.chatRules.take(20_000), myNames = s.myNames.take(500), categoryChoices = s.categoryChoices.take(4_000),
                 retentionDays = s.retentionDays.coerceIn(AppSettings.RETENTION_DAYS),
                 laterTimes = io.github.notisift.engine.LaterSchedule.parse(s.laterTimes).joinToString(","),
+                digestIntervalHours = s.digestIntervalHours.coerceIn(AppSettings.DIGEST_INTERVAL_RANGE),
+                digestMinCount = s.digestMinCount.coerceIn(AppSettings.DIGEST_MIN_COUNT_RANGE),
+                digestQuietStartHour = s.digestQuietStartHour.coerceIn(0..23),
+                digestQuietEndHour = s.digestQuietEndHour.coerceIn(0..23),
             ),
             apps = raw.apps.filter { packageName.matches(it.packageName) && AppMode.fromId(it.mode) != null }
                 .distinctBy { it.packageName }.take(5_000)
@@ -112,5 +128,11 @@ object Backup {
         groupByDay = s.groupByDay, manageUnlistedApps = s.manageUnlistedApps, retentionDays = s.retentionDays,
         smartGroups = s.smartGroups, laterTimes = s.laterTimes, aiSummaries = s.aiSummaries,
         onDeviceAi = s.onDeviceAi,
+        allowAiForAll = s.allowAiForAll,
+        fuzzyDedupe = s.fuzzyDedupe,
+        digestIntervalHours = s.digestIntervalHours,
+        digestMinCount = s.digestMinCount,
+        digestQuietStartHour = s.digestQuietStartHour,
+        digestQuietEndHour = s.digestQuietEndHour,
     )
 }

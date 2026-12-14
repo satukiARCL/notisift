@@ -21,6 +21,7 @@ class LaterAlarm : BroadcastReceiver() {
         app.scope.launch {
             try {
                 app.digest.refresh()
+                app.digest.runAiDigest(force = false)
             } finally {
                 pending.finish()
             }

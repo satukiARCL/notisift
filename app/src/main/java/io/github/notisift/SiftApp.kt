@@ -220,6 +220,13 @@ class SiftApp : Application() {
         return summaryModel()?.let { it::completeJson }
     }
 
+    /** Cloud model first (works on devices without AICore), falling back to on-device AI if available. */
+    fun digestSummarizer(): (suspend (JsonRequest) -> JsonObject)? {
+        chatModel()?.let { return it::completeJson }
+        if (onPhoneAiReady()) return nano.model::completeJson
+        return null
+    }
+
     @Volatile private var summaryClient: Pair<ModelConfig, LlmClient>? = null
 
     /** The model for drawer summaries: only when AI is on, configured, and the user turned summaries on. */

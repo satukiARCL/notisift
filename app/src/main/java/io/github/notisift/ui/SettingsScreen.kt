@@ -59,6 +59,7 @@ import io.github.notisift.engine.Action
 import io.github.notisift.engine.AppMode
 import io.github.notisift.engine.Category
 import io.github.notisift.engine.CategoryChoices
+import io.github.notisift.engine.DigestSchedule
 import io.github.notisift.engine.GroupChoice
 import io.github.notisift.engine.DecisionEngine
 import io.github.notisift.engine.KeywordRule
@@ -118,6 +119,18 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
                 s.aiSummaries,
             ) { on -> vm.updateSettings { it.copy(aiSummaries = on) } }
             OnPhoneAiRow(vm, s.onDeviceAi)
+            HorizontalDivider()
+            AiDigestControls(vm, s)
+            SwitchRow(
+                "全通知を AI 判定・要約対象にする",
+                "通話・アラーム・進行中等を除き、チャット（Beeper等）・金融・メールも AI が1通ずつ判定＆日本語要約します",
+                s.allowAiForAll,
+            ) { on -> vm.updateSettings { it.copy(allowAiForAll = on) } }
+            SwitchRow(
+                "類似・連投通知の自動統合（日本語対応）",
+                "同じ内容の再通知を60分抑制し、連続投稿や類似通知を自動でまとめます",
+                s.fuzzyDedupe,
+            ) { on -> vm.updateSettings { it.copy(fuzzyDedupe = on) } }
         }
 
         if (suggestions.isNotEmpty()) Section("Make it a rule") {
@@ -334,6 +347,53 @@ private fun LaterTimes(current: String, onChange: (String) -> Unit) {
         LaterSchedule.PRESETS.forEach { (value, label) ->
             FilterChip(selected = current == value, onClick = { onChange(value) }, label = { Text(label) })
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiDigestControls(vm: MainViewModel, s: AppSettings) {
+    val digestStatus by vm.digestStatus.collectAsState()
+    val quietOn = s.digestQuietStartHour != s.digestQuietEndHour
+    Text("✨ AI 日本語ダイジェスト", style = MaterialTheme.typography.bodyLarge)
+    Text(
+        "未読の Later 通知が一定件数以上溜まると、指定間隔で日本語の要約通知を配信します。",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DigestSchedule.INTERVAL_PRESETS.forEach { (hours, label) ->
+            FilterChip(
+                selected = s.digestIntervalHours == hours,
+                onClick = { vm.updateSettings { it.copy(digestIntervalHours = hours) } },
+                label = { Text(label) },
+            )
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DigestSchedule.MIN_COUNT_PRESETS.forEach { minCount ->
+            FilterChip(
+                selected = s.digestMinCount == minCount,
+                onClick = { vm.updateSettings { it.copy(digestMinCount = minCount) } },
+                label = { Text("最小 ${minCount}件") },
+            )
+        }
+    }
+    SwitchRow(
+        "夜間おやすみ時間帯（23:00〜07:00）",
+        if (quietOn) "深夜帯はダイジェスト配信を翌朝7時まで待機します" else "24時間いつでも間隔ごとに配信します",
+        quietOn,
+    ) { on ->
+        vm.updateSettings {
+            if (on) it.copy(digestQuietStartHour = 23, digestQuietEndHour = 7)
+            else it.copy(digestQuietStartHour = 0, digestQuietEndHour = 0)
+        }
+    }
+    FilledTonalButton(onClick = { vm.runDigestNow() }) {
+        Text("✨ 今すぐ日本語ダイジェストを作成")
+    }
+    digestStatus?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 

@@ -40,6 +40,10 @@ data class EngineSettings(
     val myNames: List<String> = emptyList(),
     /** Group chats without a choice of their own: sale posts and busy days wait in Later, @mentions stay on top. */
     val smartGroups: Boolean = true,
+    /** Send chats, finance and emails to AI too (keeping only calls/alarms/ongoing/sensitive protected). */
+    val allowAiForAll: Boolean = false,
+    /** Enable enhanced 60-minute fuzzy similarity and repetitive burst deduplication. */
+    val fuzzyDedupe: Boolean = false,
 )
 
 /**
@@ -55,10 +59,11 @@ class DecisionEngine(
     private val recent = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 256
     }
+    private val deduper = SimilarDeduper()
 
     suspend fun decide(n: NotificationInput, settings: EngineSettings, checkDuplicates: Boolean = true): Verdict? {
         if (n.isGroupSummary) return null
-        LocalRules.protect(n)?.let { return it }
+        LocalRules.protect(n, strictOnly = settings.allowAiForAll)?.let { return it }
         val communication = LocalRules.isConversation(n)
         // Keyword rules match loosely ("sale" is in "I got the sale done"), so they never touch conversations.
         if (!communication) LocalRules.keyword(n, settings.keywordRules)?.let { return it }
@@ -79,13 +84,23 @@ class DecisionEngine(
             // Only the user's own "Junk"/"Important" tap on this exact template overrides conversation protection.
             if (cached?.source == Source.CORRECTION) return cached
             smartGroup(n, settings)?.let { return it }
-            return Verdict(Action.KEEP, Category.PERSONAL, 1.0, Source.PROTECTED, "Conversation or email")
+            if (!settings.allowAiForAll) {
+                return Verdict(Action.KEEP, Category.PERSONAL, 1.0, Source.PROTECTED, "Conversation or email")
+            }
         }
-        cached?.let { return guard(withChoice(it, settings), n, settings.inboxMode).also { v -> noteRemoval(n, v) } }
+        cached?.let {
+            return guard(withChoice(it, settings), n, settings.inboxMode, settings.allowAiForAll)
+                .also { v -> noteDecision(n, v, settings) }
+        }
 
-        if (settings.inboxMode && n.isUnreadable) return Verdict(Action.BUNDLE, Heuristics.category(n), 1.0, Source.INBOX, "No readable content").also { noteRemoval(n, it) }
-        if (checkDuplicates && isDuplicate(n)) return Verdict(Action.BLOCK, Heuristics.category(n), 1.0, Source.DUPLICATE, "Repeat of a removed notification")
-        return decideFresh(n, settings, template, cacheable).also { noteRemoval(n, it) }
+        if (settings.inboxMode && n.isUnreadable) {
+            return Verdict(Action.BUNDLE, Heuristics.category(n), 1.0, Source.INBOX, "No readable content")
+                .also { noteDecision(n, it, settings) }
+        }
+        if (checkDuplicates) {
+            checkDuplicateVerdict(n, settings)?.let { return it }
+        }
+        return decideFresh(n, settings, template, cacheable).also { noteDecision(n, it, settings) }
     }
 
     private fun chatChoice(n: NotificationInput, s: EngineSettings): Verdict? {
@@ -150,7 +165,12 @@ class DecisionEngine(
         n: NotificationInput, settings: EngineSettings, template: String, cacheable: Boolean, override: DecisionModel? = null,
     ): Verdict {
         val appCategory = store.appCategory(n.packageName)
-        val client = override ?: model() ?: return guard(withChoice(Heuristics.classify(n, appCategory), settings), n, settings.inboxMode)
+        val client = override ?: model() ?: return guard(
+            withChoice(Heuristics.classify(n, appCategory), settings),
+            n,
+            settings.inboxMode,
+            settings.allowAiForAll,
+        )
         val verdict = try {
             withTimeoutOrNull(settings.modelTimeoutMs) { ask(client, n, appCategory, settings) }
         } catch (e: CancellationException) {
@@ -174,7 +194,7 @@ class DecisionEngine(
             settings.inboxMode -> inbox(grouped, settings)
             else -> confident(grouped, settings)
         }
-        val guarded = guard(decided, n, settings.inboxMode)
+        val guarded = guard(decided, n, settings.inboxMode, settings.allowAiForAll)
         // Learn only reversible outcomes; a generalised BLOCK/SILENCE could hide a different notification.
         if (cacheable && learnable(guarded)) store.remember(template, guarded)
         return guarded
@@ -211,16 +231,45 @@ class DecisionEngine(
      * Safety net for automatic decisions: protected categories, codes and conversations are never removed,
      * and emails/business texts can at most be bundled (always recoverable from the digest).
      */
-    private fun guard(v: Verdict, n: NotificationInput, inboxMode: Boolean = false): Verdict = when {
-        v.action == Action.KEEP || v.source == Source.CORRECTION -> v
-        LocalRules.isCode(n) || LocalRules.isConversation(n) -> v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
-        // Inbox mode protects money movements, not every money-app notification: price alerts, card offers and
-        // money emails the model wants gone go to Later (bundled, never deleted).
-        inboxMode && v.category == Category.FINANCE && (!Heuristics.isMoneyMovement(n) || (v.source == Source.MODEL && LocalRules.isEmailLike(n))) ->
-            v.copy(action = Action.BUNDLE, reason = "Money update to Later · ${v.reason}")
-        v.category.protected -> v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
-        LocalRules.isEmailLike(n) && v.action != Action.BUNDLE -> v.copy(action = Action.BUNDLE, reason = "Emails are bundled, never removed · ${v.reason}")
-        else -> v
+    private fun guard(v: Verdict, n: NotificationInput, inboxMode: Boolean = false, allowAiForAll: Boolean = false): Verdict {
+        if (v.action == Action.KEEP || v.source == Source.CORRECTION) return v
+        if (allowAiForAll) {
+            return when {
+                n.isSensitive || n.androidCategory in LocalRules.strictProtectedAndroidCategories ->
+                    v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
+                v.category == Category.CALLS_ALERTS ->
+                    v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
+                LocalRules.isCode(n) ->
+                    v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
+                else -> v
+            }
+        }
+        return when {
+            LocalRules.isCode(n) || LocalRules.isConversation(n) -> v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
+            // Inbox mode protects money movements, not every money-app notification: price alerts, card offers and
+            // money emails the model wants gone go to Later (bundled, never deleted).
+            inboxMode && v.category == Category.FINANCE && (!Heuristics.isMoneyMovement(n) || (v.source == Source.MODEL && LocalRules.isEmailLike(n))) ->
+                v.copy(action = Action.BUNDLE, reason = "Money update to Later · ${v.reason}")
+            v.category.protected -> v.copy(action = Action.KEEP, reason = "Protected: ${v.category.label}")
+            LocalRules.isEmailLike(n) && v.action != Action.BUNDLE -> v.copy(action = Action.BUNDLE, reason = "Emails are bundled, never removed · ${v.reason}")
+            else -> v
+        }
+    }
+
+    private fun checkDuplicateVerdict(n: NotificationInput, settings: EngineSettings): Verdict? {
+        if (settings.fuzzyDedupe) {
+            val match = deduper.check(n, clock())
+            if (match.kind != SimilarDeduper.MatchKind.NONE) {
+                val v = Verdict(match.action, Heuristics.category(n), 1.0, Source.DUPLICATE, match.reason)
+                deduper.record(n, v.action, clock())
+                return v
+            }
+            return null
+        }
+        if (isDuplicate(n)) {
+            return Verdict(Action.BLOCK, Heuristics.category(n), 1.0, Source.DUPLICATE, "Repeat of a removed notification")
+        }
+        return null
     }
 
     /**
@@ -232,7 +281,10 @@ class DecisionEngine(
         clock() - seen < DUPLICATE_WINDOW_MS
     }
 
-    private fun noteRemoval(n: NotificationInput, v: Verdict) {
+    private fun noteDecision(n: NotificationInput, v: Verdict, settings: EngineSettings) {
+        if (settings.fuzzyDedupe) {
+            deduper.record(n, v.action, clock())
+        }
         if (v.action == Action.KEEP) return
         synchronized(recent) { recent[n.contentKey] = clock() }
     }
