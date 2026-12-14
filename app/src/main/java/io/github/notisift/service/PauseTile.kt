@@ -37,7 +37,7 @@ class PauseTile : TileService() {
         tile.icon = Icon.createWithResource(this, R.drawable.ic_sift)
         tile.label = getString(R.string.app_name)
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (active) "Sorting" else "Paused"
+        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (active) "整理中" else "一時停止中"
         tile.updateTile()
     }
 

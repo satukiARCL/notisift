@@ -80,10 +80,10 @@ class ImportantStack(
         val posted = try {
             val label = if (chat) {
                 val unread = mergeChat(sbn)
-                if (unread > 1) "$appLabel · $unread new" else appLabel
+                if (unread > 1) "$appLabel · ${unread}件の新着" else appLabel
             } else {
                 val repeats = mergeRepeats(sbn.key, templateKey)
-                if (repeats > 1) "$appLabel · ${repeats}× today" else appLabel
+                if (repeats > 1) "$appLabel · 本日${repeats}回" else appLabel
             }
             val n = fromOriginal(sbn, label)
             pacer.run { manager.notify(tag(sbn.key), 0, n) }
@@ -266,17 +266,17 @@ class ImportantStack(
             return
         }
         val byApp = shown.groupBy { it.packageName }.values.sortedByDescending { it.first().postedAt }
-        val style = Notification.InboxStyle().setBigContentTitle("⭐ Important · ${shown.size}")
+        val style = Notification.InboxStyle().setBigContentTitle("⭐ 重要 · ${shown.size}件")
         byApp.take(MAX_LINES).forEach { list ->
             val e = list.first()
             style.addLine("${e.appLabel}${if (list.size > 1) " · ${list.size}" else ""}: ${e.title.takeIf { it.isNotBlank() && it != e.appLabel } ?: e.text}".take(90))
         }
         val folded = shown.size - MAX_ROWS
-        style.setSummaryText(if (folded > 0) "+$folded older in NotiSift" else null)
+        style.setSummaryText(if (folded > 0) "他 ${folded}件はアプリ内に保存" else null)
         val summary = Notification.Builder(context, CHANNEL)
             .setSmallIcon(Icon.createWithResource(context, R.drawable.ic_sift))
-            .setContentTitle("⭐ Important · ${shown.size}")
-            .setContentText(byApp.take(4).joinToString(", ") { it.first().appLabel } + if (byApp.size > 4) " +${byApp.size - 4}" else "")
+            .setContentTitle("⭐ 重要 · ${shown.size}件")
+            .setContentText(byApp.take(4).joinToString(", ") { it.first().appLabel } + if (byApp.size > 4) " 他${byApp.size - 4}件" else "")
             .setStyle(style)
             .setNumber(shown.size)
             .setGroup(GROUP)

@@ -81,41 +81,41 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
     val fixed = policies.filter { AppMode.fromId(it.mode).let { m -> m != null && m != AppMode.AUTO && m != AppMode.UNMANAGED } }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Section("Your choices") {
+        Section("あなたのルール") {
             Text(
-                "Your choices always win over the AI.",
+                "ここで設定したルールは AI の判定より常に優先されます。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val rules = KeywordRule.parse(s.keywordRules)
             rules.forEachIndexed { i, r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Says \"${r.keyword}\"", Modifier.weight(1f))
+                    Text("「${r.keyword}」を含む", Modifier.weight(1f))
                     Text("→ ${Tier.of(r.action).let { "${it.emoji} ${choiceLabel(it)}" }}", fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { vm.updateSettings { it.copy(keywordRules = KeywordRule.format(rules.filterIndexed { j, _ -> j != i })) } }) { Text("Remove") }
+                    TextButton(onClick = { vm.updateSettings { it.copy(keywordRules = KeywordRule.format(rules.filterIndexed { j, _ -> j != i })) } }) { Text("削除") }
                 }
             }
             AddChoice { rule -> vm.updateSettings { it.copy(keywordRules = KeywordRule.format(rules.filter { r -> r.keyword != rule.keyword } + rule)) } }
             ChatChoices(vm, s)
         }
 
-        Section("Groups") {
+        Section("グループ設定") {
             Text(
-                "Choose what happens to each kind of notification. 🤖 lets the AI decide each one. Groups for things you don't use are hidden.",
+                "通知の種別ごとに扱いを選べます。🤖 にすると AI が1通ずつ判定します。使わないアプリ種別のグループは自動で隠れます。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val choices = CategoryChoices.parse(s.categoryChoices)
             groups.forEach { (c, count) -> GroupRow(c, count, choices[c] ?: GroupChoice.AI) { vm.setGroupChoice(c, it) } }
             HorizontalDivider()
             SwitchRow(
-                "Smart group chats", "Sale posts, forwards and very busy groups wait in Later; @mentions and 1:1 chats stay on top",
+                "スマートグループチャット", "グループチャットの宣伝投稿・転送・通知過多を「あとで」に待機させ、自分宛てのメンションと1対1トークは上部に残します",
                 s.smartGroups,
             ) { on -> vm.updateSettings { it.copy(smartGroups = on) } }
             LaterTimes(s.laterTimes) { times -> vm.updateSettings { it.copy(laterTimes = times) } }
             SwitchRow(
-                "AI summary on waiting groups",
-                if (onPhoneSummaries) "The phone's own AI writes these while NotiSift is open. On = also ${vm.cloudProvider() ?: "your AI key"} when it's closed"
-                else if (vm.cloudProvider() == null) "Needs an AI key (Advanced). One line per group, e.g. \"40 sale posts, nothing for you\""
-                else "Sends waiting notifications (never codes or money) to ${vm.cloudProvider()} for one line per group",
+                "待機グループの AI 1行要約",
+                if (onPhoneSummaries) "アプリを開いている間は端末内AIが要約します。オンにするとバックグラウンド時も ${vm.cloudProvider() ?: "AIキー"} で要約します"
+                else if (vm.cloudProvider() == null) "詳細設定で AI キーを設定すると、グループごとに1行の要約を表示します"
+                else "待機中の通知を ${vm.cloudProvider()} へ送り、グループごとの1行要約を表示します",
                 s.aiSummaries,
             ) { on -> vm.updateSettings { it.copy(aiSummaries = on) } }
             OnPhoneAiRow(vm, s.onDeviceAi)
@@ -133,43 +133,42 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
             ) { on -> vm.updateSettings { it.copy(fuzzyDedupe = on) } }
         }
 
-        if (suggestions.isNotEmpty()) Section("Make it a rule") {
+        if (suggestions.isNotEmpty()) Section("ルール化の提案") {
             Text(
-                "The AI keeps deciding these the same way. A fixed rule decides instantly, on the phone, without the AI.",
+                "AI が毎回同じように判定しているアプリです。固定ルールにすると AI を使わず即座に仕分けられます。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             suggestions.take(8).forEach { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.appLabel, fontWeight = FontWeight.SemiBold)
-                        Text("${r.tier.emoji} ${choiceLabel(r.tier)} · ${r.times} times in a row", style = MaterialTheme.typography.bodySmall)
+                        Text("${r.tier.emoji} ${choiceLabel(r.tier)} · ${r.times}回連続", style = MaterialTheme.typography.bodySmall)
                     }
-                    FilledTonalButton(onClick = { vm.acceptRule(r) }) { Text("Make rule") }
+                    FilledTonalButton(onClick = { vm.acceptRule(r) }) { Text("ルール化") }
                 }
             }
         }
 
-        if (fixed.isNotEmpty()) Section("App rules") {
+        if (fixed.isNotEmpty()) Section("アプリごとの固定ルール") {
             fixed.forEach { p ->
                 val mode = AppMode.fromId(p.mode) ?: return@forEach
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.label, Modifier.weight(1f))
                     Text(appRuleLabel(mode), fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { vm.setMode(p.packageName, p.label, AppMode.AUTO) }) { Text("Remove") }
+                    TextButton(onClick = { vm.setMode(p.packageName, p.label, AppMode.AUTO) }) { Text("削除") }
                 }
             }
         }
 
-        Section("Move to a new phone") { BackupChoices(vm) }
+        Section("データの引き継ぎ") { BackupChoices(vm) }
 
-        Section("Advanced") {
-            TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced settings" else "Show advanced settings") }
+        Section("詳細設定") {
+            TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "詳細設定を閉じる" else "詳細設定を開く") }
             if (advanced) AdvancedSettings(vm, s)
         }
 
         Text(
-            "Everything stays on this phone and is excluded from backups. With a cloud AI, the title and text of notifications " +
-                "from apps set to Smart are sent to it. Codes, calls, alarms and ongoing notifications are decided on the phone and never sent.",
+            "すべてのデータはこの端末内にのみ保存され、OS バックアップから除外されます。クラウド AI 利用時は対象通知のタイトル・本文が AI プロバイダへ送信されます（通話・アラーム・進行中通知は端末内保護）。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -180,8 +179,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
 private fun GroupRow(c: Category, count: Int, choice: GroupChoice, onPick: (GroupChoice) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${c.emoji}  ${c.label}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Text(if (c.protected) "🔒 never hidden" else "$count in 2 weeks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${c.emoji}  ${c.jaLabel()}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text(if (c.protected) "🔒 非表示にしない" else "2週間で ${count}件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val options = GroupChoice.entries.filter { CategoryChoices.allowed(c, it) }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -195,25 +194,16 @@ private fun GroupRow(c: Category, count: Int, choice: GroupChoice, onPick: (Grou
     }
 }
 
-private fun groupChoiceLabel(o: GroupChoice) = when (o) {
-    GroupChoice.AI -> "🤖 AI"
-    GroupChoice.IMPORTANT -> "⭐ Important"
-    GroupChoice.LATER -> "🕓 Later"
-    GroupChoice.JUNK -> "🗑️ Junk"
-}
+private fun groupChoiceLabel(o: GroupChoice) = o.jaLabel()
 
 private fun appRuleLabel(mode: AppMode) = when (mode) {
-    AppMode.ALWAYS_KEEP -> "${Tier.IMPORTANT.emoji} Important"
-    AppMode.BUNDLE -> "${Tier.LATER.emoji} Later"
-    AppMode.SILENCE, AppMode.BLOCK -> "${Tier.JUNK.emoji} Junk"
-    AppMode.AUTO, AppMode.UNMANAGED -> mode.label
+    AppMode.ALWAYS_KEEP -> "${Tier.IMPORTANT.emoji} 重要"
+    AppMode.BUNDLE -> "${Tier.LATER.emoji} あとで"
+    AppMode.SILENCE, AppMode.BLOCK -> "${Tier.JUNK.emoji} 不要"
+    AppMode.AUTO, AppMode.UNMANAGED -> mode.jaLabel()
 }
 
-private fun choiceLabel(tier: Tier) = when (tier) {
-    Tier.IMPORTANT -> "Important"
-    Tier.LATER -> "Later"
-    Tier.JUNK -> "Junk"
-}
+private fun choiceLabel(tier: Tier) = tier.jaLabel()
 
 /** "When it says ___ → Important / Later / Junk", one tap to add. */
 /** Names for @mentions, and the chats the user gave a choice to (set from a message card on Home). */
@@ -222,22 +212,22 @@ private fun ChatChoices(vm: MainViewModel, s: AppSettings) {
     var names by remember(s.myNames) { mutableStateOf(s.myNames) }
     OutlinedTextField(
         names, { names = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Names people @mention you by") }, placeholder = { Text("e.g. Sam, Sam Lee") },
-        supportingText = { Text("For chats set to \"Only when mentioned\". Separate names with commas.") },
-        trailingIcon = { if (names != s.myNames) TextButton(onClick = { vm.updateSettings { it.copy(myNames = names) } }) { Text("Save") } },
+        label = { Text("メンション時に検出するあなたの名前") }, placeholder = { Text("例: 岩永, 山田太郎") },
+        supportingText = { Text("「メンション時のみ」設定のチャットで使います。複数ある場合はカンマ区切りで入力してください。") },
+        trailingIcon = { if (names != s.myNames) TextButton(onClick = { vm.updateSettings { it.copy(myNames = names) } }) { Text("保存") } },
     )
     val chats = ChatRules.rows(s.chatRules)
     if (chats.isEmpty()) {
         Text(
-            "Tip: open a chat message on Home to keep it always on top, show it only when you're mentioned, or mute it.",
+            "ヒント：ホーム画面でチャット通知を開くと「常に上部」「メンション時のみ」「ミュート」を設定できます。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     chats.forEach { c ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("💬 ${c.chat}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("→ ${c.mode.label}", fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = { vm.updateSettings { it.copy(chatRules = ChatRules.format(chats - c)) } }) { Text("Remove") }
+            Text("→ ${c.mode.jaLabel()}", fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = { vm.updateSettings { it.copy(chatRules = ChatRules.format(chats - c)) } }) { Text("削除") }
         }
     }
 }
@@ -248,7 +238,7 @@ private fun AddChoice(onAdd: (KeywordRule) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("When a notification says…") }, placeholder = { Text("e.g. flash sale, your order, invoice") },
+            label = { Text("通知に次の文字を含む場合…") }, placeholder = { Text("例: タイムセール, 配達予定, ご請求") },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Action.KEEP to Tier.IMPORTANT, Action.BUNDLE to Tier.LATER, Action.BLOCK to Tier.JUNK).forEach { (action, tier) ->
@@ -269,17 +259,17 @@ private fun AdvancedSettings(vm: MainViewModel, s: AppSettings) {
     var showKey by remember { mutableStateOf(false) }
     val resolved = ProviderDetector.resolve(draft.provider, draft.apiKey, draft.baseUrl, draft.model, BuildConfig.ENV_API_KEY_NAME)
 
-    SwitchRow("NotiSift replaces the drawer", "Important ones are re-shown in NotiSift's stack, so nothing else clutters the drawer", s.replaceShade) { on -> vm.updateSettings { it.copy(replaceShade = on) } }
-    SwitchRow("Only important on top", "Anything the AI isn't sure about waits in Later", s.inboxMode) { on -> vm.updateSettings { it.copy(inboxMode = on) } }
-    SwitchRow("Show waiting groups in the drawer", "Silent stacks: Promotions · 23, News · 12…", s.digest) { on -> vm.updateSettings { it.copy(digest = on) } }
-    SwitchRow("Sort new apps automatically", "Apps you haven't set up are decided per notification", s.manageUnlistedApps) { on -> vm.updateSettings { it.copy(manageUnlistedApps = on) } }
+    SwitchRow("NotiSift で通知欄を整理して置き換える", "重要な通知だけを NotiSift のスタックに再表示し、それ以外で通知欄が散らからないようにします", s.replaceShade) { on -> vm.updateSettings { it.copy(replaceShade = on) } }
+    SwitchRow("重要な通知のみ上部に残す（受信箱モード）", "AI が重要と判断できなかった通知はすべて「あとで」に待機させます", s.inboxMode) { on -> vm.updateSettings { it.copy(inboxMode = on) } }
+    SwitchRow("待機グループを通知欄に表示", "静かなまとめ行（セール・23件、ニュース・12件…）を通知欄に表示します", s.digest) { on -> vm.updateSettings { it.copy(digest = on) } }
+    SwitchRow("新規アプリを自動で整理する", "未設定のアプリも1通ずつ自動判定の対象にします", s.manageUnlistedApps) { on -> vm.updateSettings { it.copy(manageUnlistedApps = on) } }
     SwitchRow(stringResource(R.string.settings_compact_home), stringResource(R.string.settings_compact_home_sub), s.compactHome) { on -> vm.updateSettings { it.copy(compactHome = on) } }
     HomeStatsLine(vm)
 
     HorizontalDivider()
-    Text("AI", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    SwitchRow("Use AI", "Off = on-phone rules only", draft.aiEnabled) { draft = draft.copy(aiEnabled = it) }
-    OutlinedTextField(draft.rules, { draft = draft.copy(rules = it) }, Modifier.fillMaxWidth().heightIn(min = 96.dp), label = { Text("Tell the AI what matters to you") })
+    Text("AI 設定", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    SwitchRow("AI を使用する", "オフにすると端末内ルールのみで判定します", draft.aiEnabled) { draft = draft.copy(aiEnabled = it) }
+    OutlinedTextField(draft.rules, { draft = draft.copy(rules = it) }, Modifier.fillMaxWidth().heightIn(min = 96.dp), label = { Text("AI への仕分け方針プロンプト") })
     ProviderPicker(draft.provider, resolved.kind) { id ->
         val kind = ProviderKind.fromId(id)
         draft = draft.copy(provider = id, baseUrl = if (kind != null) "" else draft.baseUrl, model = if (kind != null) "" else draft.model)
@@ -287,21 +277,21 @@ private fun AdvancedSettings(vm: MainViewModel, s: AppSettings) {
     // No key yet: say how to get one right where it goes.
     if (draft.apiKey.isBlank() && resolved.kind.needsKey) AiKeySteps(vm) { key -> draft = draft.copy(apiKey = key, provider = "", baseUrl = "", model = "") }
     OutlinedTextField(
-        draft.apiKey, { draft = draft.copy(apiKey = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("API key") }, singleLine = true,
+        draft.apiKey, { draft = draft.copy(apiKey = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("API キー") }, singleLine = true,
         visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } },
-        supportingText = { if (BuildConfig.ENV_API_KEY.isNotBlank()) Text("Default comes from ${BuildConfig.ENV_API_KEY_NAME} in .env") },
+        trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "隠す" else "表示") } },
+        supportingText = { if (BuildConfig.ENV_API_KEY.isNotBlank()) Text(".env の ${BuildConfig.ENV_API_KEY_NAME} から初期設定されています") },
     )
     OutlinedTextField(
-        draft.baseUrl, { draft = draft.copy(baseUrl = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("Base URL") }, singleLine = true,
+        draft.baseUrl, { draft = draft.copy(baseUrl = it.trim()) }, Modifier.fillMaxWidth(), label = { Text("ベース URL") }, singleLine = true,
         placeholder = { Text(resolved.kind.defaultBaseUrl.ifBlank { "https://your-server/v1" }) },
-        supportingText = { Text("Plain http:// only works for LAN IPs (e.g. http://192.168.0.10:11434/v1)") },
+        supportingText = { Text("http:// はローカル IP（例：http://192.168.0.10:11434/v1）のみ許可されます") },
     )
     ModelField(draft.model, resolved.kind.defaultModel, connection.models.ifEmpty { resolved.kind.suggestedModels }, onChange = { draft = draft.copy(model = it) }, onRefresh = { vm.fetchModels(draft) })
-    Text("Using ${resolved.kind.label} · ${resolved.model.ifBlank { "auto-pick" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("使用中: ${resolved.kind.label} · ${draft.model.ifBlank { resolved.model.ifBlank { "自動選択" } }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(
-        "Strictness: Junk only when the AI is ${(draft.threshold * 100).toInt()}%+ sure; on top when it's " +
-            "${((draft.threshold - DecisionEngine.BUNDLE_MARGIN) * 100).toInt()}%+ sure it matters.",
+        "判定の厳格さ：AIの確信度が ${(draft.threshold * 100).toInt()}% 以上で「不要」、" +
+            "${((draft.threshold - DecisionEngine.BUNDLE_MARGIN) * 100).toInt()}% 以上で「重要」として残します。",
         style = MaterialTheme.typography.bodyMedium,
     )
     Slider(draft.threshold.toFloat(), { draft = draft.copy(threshold = it.toDouble()) }, valueRange = AppSettings.THRESHOLD_RANGE.start.toFloat()..AppSettings.THRESHOLD_RANGE.endInclusive.toFloat(), steps = 8)
@@ -309,7 +299,7 @@ private fun AdvancedSettings(vm: MainViewModel, s: AppSettings) {
         Button(onClick = {
             vm.updateSettings { it.copy(rules = draft.rules, threshold = draft.threshold, aiEnabled = draft.aiEnabled) }
             vm.testConnection(draft)
-        }, enabled = !connection.testing) { Text("Save & test") }
+        }, enabled = !connection.testing) { Text("保存してテスト") }
         if (connection.testing) CircularProgressIndicator(Modifier.padding(4.dp))
     }
     connection.result?.let {
@@ -317,14 +307,14 @@ private fun AdvancedSettings(vm: MainViewModel, s: AppSettings) {
     }
 
     HorizontalDivider()
-    Text("History kept for ${s.retentionDays} days", style = MaterialTheme.typography.bodyMedium)
+    Text("履歴の保持期間：${s.retentionDays} 日間", style = MaterialTheme.typography.bodyMedium)
     Text(
-        "Everything NotiSift moved stays in the app this long, then is deleted. Rows in the drawer go after a day.",
+        "NotiSift が移動した通知はこの日数だけアプリ内に保存され、その後削除されます。通知欄の表示行は1日で消えます。",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Slider(s.retentionDays.toFloat(), { d -> vm.updateSettings { it.copy(retentionDays = d.toInt()) } }, valueRange = AppSettings.RETENTION_DAYS.first.toFloat()..AppSettings.RETENTION_DAYS.last.toFloat())
-    OutlinedButton(onClick = { vm.forgetLearned() }) { Text("Forget what NotiSift learned") }
-    OutlinedButton(onClick = { vm.deleteHistory() }) { Text("Delete notification history") }
+    OutlinedButton(onClick = { vm.forgetLearned() }) { Text("学習済みキャッシュをリセット") }
+    OutlinedButton(onClick = { vm.deleteHistory() }) { Text("通知履歴をすべて削除") }
 }
 
 @Composable
@@ -341,11 +331,11 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LaterTimes(current: String, onChange: (String) -> Unit) {
-    Text("🕓 Later shows up in the drawer", style = MaterialTheme.typography.bodyLarge)
-    Text("Everything is always in NotiSift's Later tab; this only sets when the drawer shows it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("🕓 「あとで」を通知欄にまとめる時刻", style = MaterialTheme.typography.bodyLarge)
+    Text("アプリ内の「あとで」タブには常にすべて表示されます。ここでは通知欄に出すタイミングのみ設定します。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LaterSchedule.PRESETS.forEach { (value, label) ->
-            FilterChip(selected = current == value, onClick = { onChange(value) }, label = { Text(label) })
+            FilterChip(selected = current == value, onClick = { onChange(value) }, label = { Text(laterPresetJaLabel(value, label)) })
         }
     }
 }
@@ -419,14 +409,14 @@ private fun OnPhoneAiRow(vm: MainViewModel, on: Boolean) {
     val status by vm.onPhoneAi.collectAsState()
     val learned by vm.learnedOnPhone.collectAsState()
     val subtitle = when {
-        !on -> "Off. Summaries and sorting use your AI key or the built-in rules"
-        status == NanoStatus.READY -> "Ready. While NotiSift is open it writes the group summaries and learns from what the rules sorted. " +
-            "Nothing leaves the phone" + if (learned > 0) ". Learned $learned kinds of notification so far" else ""
-        status == NanoStatus.DOWNLOADING -> "Android is getting the phone's AI ready (a one-time download). Wifi and charging help"
-        status == NanoStatus.CHECKING -> "Checking this phone…"
-        else -> "This phone doesn't have it. NotiSift uses your AI key or the built-in rules"
+        !on -> "オフ：要約や判定は設定した AI キーまたは端末内ルールを使用します"
+        status == NanoStatus.READY -> "準備完了：アプリを開いている間、端末内 AI がグループ要約と学習を行います。" +
+            if (learned > 0) "これまで ${learned} 種類の通知を学習しました" else ""
+        status == NanoStatus.DOWNLOADING -> "端末内 AI をダウンロード中です（Wi-Fi と充電を推奨）"
+        status == NanoStatus.CHECKING -> "対応状況を確認中…"
+        else -> "この端末は未対応です。設定した AI キーまたは端末内ルールを使用します"
     }
-    SwitchRow("On-phone AI (Gemini Nano)", subtitle, on) { v -> vm.setOnPhoneAi(v) }
+    SwitchRow("端末内 AI (Gemini Nano)", subtitle, on) { v -> vm.setOnPhoneAi(v) }
 }
 
 @Composable
@@ -449,10 +439,10 @@ private fun ProviderPicker(selected: String, detected: ProviderKind, onPick: (St
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(ProviderKind.fromId(selected)?.label ?: "Auto-detect (${detected.label})")
+            Text(ProviderKind.fromId(selected)?.label ?: "自動判定 (${detected.label})")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Auto-detect from key / URL") }, onClick = { open = false; onPick("") })
+            DropdownMenuItem(text = { Text("キー / URL から自動判定") }, onClick = { open = false; onPick("") })
             ProviderKind.entries.forEach { k -> DropdownMenuItem(text = { Text(k.label) }, onClick = { open = false; onPick(k.id) }) }
         }
     }
@@ -463,13 +453,13 @@ private fun ModelField(value: String, default: String, options: List<String>, on
     var open by remember { mutableStateOf(false) }
     Column {
         OutlinedTextField(
-            value, onChange, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true,
-            placeholder = { Text(default.ifBlank { "auto-pick a small model" }) },
-            trailingIcon = { TextButton(onClick = { open = true }) { Text("List") } },
+            value, onChange, Modifier.fillMaxWidth(), label = { Text("モデル") }, singleLine = true,
+            placeholder = { Text(default.ifBlank { "軽量モデルを自動選択" }) },
+            trailingIcon = { TextButton(onClick = { open = true }) { Text("一覧") } },
         )
         Box {
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("↻ Fetch from provider") }, onClick = { open = false; onRefresh() })
+                DropdownMenuItem(text = { Text("↻ プロバイダから取得") }, onClick = { open = false; onRefresh() })
                 options.take(60).forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { open = false; onChange(m) }) }
             }
         }
@@ -482,12 +472,12 @@ private fun BackupChoices(vm: MainViewModel) {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(vm::exportBackup) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importBackup) }
     Text(
-        "Save your app choices, corrections, keyword and chat rules, groups and settings to a file, then import it on your new phone. " +
-            "Your API key and notification history are never included.",
+        "アプリごとの方針、修正履歴、キーワード・チャットルール、グループ設定をファイルに書き出して別の端末へ移行できます。" +
+            "API キーと通知履歴はエクスポートに含まれません。",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { save.launch("notisift-backup-${java.time.LocalDate.now()}.json") }) { Text("Export") }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("Import") }
+        Button(onClick = { save.launch("notisift-backup-${java.time.LocalDate.now()}.json") }) { Text("エクスポート") }
+        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("インポート") }
     }
 }

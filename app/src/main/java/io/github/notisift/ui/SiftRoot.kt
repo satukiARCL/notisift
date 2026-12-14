@@ -44,9 +44,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.notisift.engine.Tier
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Outlined.Inbox),
-    APPS("Apps", Icons.Outlined.Apps),
-    SETTINGS("Settings", Icons.Outlined.Settings),
+    HOME("ホーム", Icons.Outlined.Inbox),
+    APPS("アプリ", Icons.Outlined.Apps),
+    SETTINGS("設定", Icons.Outlined.Settings),
 }
 
 /** True on the Fold's inner screen, tablets and landscape: switch to rail + two panes. */
@@ -83,7 +83,7 @@ fun SiftRoot(requestedTier: String?, onTierShown: () -> Unit, vm: MainViewModel 
     LaunchedEffect(undo) {
         undo?.let { notice ->
             // A newer notice restarts this effect and replaces the snackbar; consume only once this one is over.
-            val result = snackbar.showSnackbar(notice.message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+            val result = snackbar.showSnackbar(notice.message, actionLabel = "元に戻す", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) vm.performUndo(notice)
             vm.consumeUndo()
         }
@@ -112,10 +112,10 @@ fun SiftRoot(requestedTier: String?, onTierShown: () -> Unit, vm: MainViewModel 
                         title = { Text(if (tab == Tab.HOME) "NotiSift" else tab.label) },
                         actions = {
                             if (tab == Tab.HOME) IconButton(onClick = { if (homeSearch) vm.searchHome(""); homeSearch = !homeSearch }) {
-                                Icon(if (homeSearch) Icons.Outlined.Close else Icons.Outlined.Search, if (homeSearch) "Close search" else "Search notifications")
+                                Icon(if (homeSearch) Icons.Outlined.Close else Icons.Outlined.Search, if (homeSearch) "検索を閉じる" else "通知を検索")
                             }
                             IconButton(onClick = { helpOpen = true }, Modifier.tourTarget("help")) {
-                                Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help")
+                                Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "ヘルプ")
                             }
                         },
                     )

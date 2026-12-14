@@ -1,0 +1,28 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">NotiSift</string>
+    <string name="listener_label">NotiSift 通知オーガナイザー</string>
+
+    <!-- Compact Home -->
+    <string name="home_status_sorting">整理中</string>
+    <string name="home_status_summary" tools:ignore="PluralsCandidate">⭐ 重要 %1$d件 · 本日 %2$d件を整理</string>
+    <string name="home_status_summary_spoken" tools:ignore="PluralsCandidate">重要 %1$d件、本日 %2$d件を整理</string>
+    <string name="home_status_where_ai">%1$s を使用中</string>
+    <string name="home_status_where_rules">端末内ルールで整理中</string>
+    <string name="home_clean_again">今すぐ再整理</string>
+    <string name="home_more_choices">その他のメニュー</string>
+    <string name="home_preview_only">プレビューのみ</string>
+    <string name="home_turn_off">一時停止</string>
+    <string name="home_ai_banner">🤖 AIキーを設定してもっと賢く整理</string>
+    <string name="home_ai_add">キーを設定</string>
+    <string name="home_ai_not_now">あとで</string>
+    <string name="home_by_day">日付別</string>
+
+    <!-- Settings -->
+    <string name="settings_compact_home">コンパクトホーム</string>
+    <string name="settings_compact_home_sub">通知一覧を先頭に表示し、ステータスを1行・タブを上部に固定します。オフにすると従来のカード表示になります。</string>
+    <string name="settings_home_stats">この端末のみ：コンパクト %1$s（操作率 %2$d%%）· クラシック %3$s（操作率 %4$d%%）</string>
+    <plurals name="home_visits">
+        <item quantity="one">%d回</item>
+        <item quantity="other">%d回</item>
+    </plurals>
+</resources>

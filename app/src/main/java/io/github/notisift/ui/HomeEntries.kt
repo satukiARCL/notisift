@@ -60,10 +60,10 @@ internal fun SwipeableEntry(vm: MainViewModel, e: Entry, cleared: Boolean, clock
         }
     })
     val actions = buildList {
-        if (cleared) add(CustomAccessibilityAction("Restore") { vm.restore(listOf(e)); true })
+        if (cleared) add(CustomAccessibilityAction("復元") { vm.restore(listOf(e)); true })
         else {
-            if (tier != Tier.IMPORTANT) add(CustomAccessibilityAction("Show in drawer") { vm.markImportant(e); true })
-            add(CustomAccessibilityAction("Done") { vm.dismiss(e); true })
+            if (tier != Tier.IMPORTANT) add(CustomAccessibilityAction("重要として通知欄に表示") { vm.markImportant(e); true })
+            add(CustomAccessibilityAction("完了") { vm.dismiss(e); true })
         }
     }
     SwipeToDismissBox(
@@ -78,7 +78,7 @@ internal fun SwipeableEntry(vm: MainViewModel, e: Entry, cleared: Boolean, clock
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    when { !right -> "✓ Done"; cleared -> "↩️ Restore"; else -> "⭐ Show in drawer" },
+                    when { !right -> "✓ 完了"; cleared -> "↩️ 復元"; else -> "⭐ 重要に表示" },
                     fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -90,7 +90,7 @@ internal fun SwipeableEntry(vm: MainViewModel, e: Entry, cleared: Boolean, clock
 private fun EntryCard(vm: MainViewModel, e: Entry, tier: Tier, cleared: Boolean, clockTime: Boolean, actions: List<CustomAccessibilityAction>) {
     var expanded by remember { mutableStateOf(false) }
     // TalkBack lands on the card, so the swipe actions live here too.
-    Card(Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "Hide details" else "Show details") { expanded = !expanded }.semantics { customActions = actions }) {
+    Card(Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "詳細を隠す" else "詳細を表示") { expanded = !expanded }.semantics { customActions = actions }) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(e.packageName, 20.dp)
@@ -104,20 +104,20 @@ private fun EntryCard(vm: MainViewModel, e: Entry, tier: Tier, cleared: Boolean,
             }
             if (e.title.isNotBlank() && e.title != e.appLabel) Text(e.title, fontWeight = FontWeight.SemiBold, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
             if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) 12 else 2, overflow = TextOverflow.Ellipsis)
-            if (cleared) Text("Was in ${tier.emoji} ${tier.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (!e.applied) Text("Preview: still in the drawer, nothing moved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (cleared) Text("元の分類: ${tier.emoji} ${tier.jaLabel()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (!e.applied) Text("プレビュー: まだ通知欄から移動していません", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (expanded) {
-                Text("Why: ${e.reason.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("理由: ${e.reason.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!cleared && e.category == Category.PERSONAL.id) ChatChoice(vm, e)
                 HorizontalDivider()
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { vm.open(e) }) { Text("Open") }
+                    TextButton(onClick = { vm.open(e) }) { Text("開く") }
                     if (cleared) {
-                        TextButton(onClick = { vm.restore(listOf(e)) }) { Text("Restore") }
+                        TextButton(onClick = { vm.restore(listOf(e)) }) { Text("復元") }
                     } else {
-                        if (tier != Tier.IMPORTANT) TextButton(onClick = { vm.markImportant(e) }) { Text("Show in drawer") }
-                        if (tier != Tier.JUNK) TextButton(onClick = { vm.markJunk(e) }) { Text("Junk") }
-                        TextButton(onClick = { vm.dismiss(e) }) { Text("Done") }
+                        if (tier != Tier.IMPORTANT) TextButton(onClick = { vm.markImportant(e) }) { Text("重要に表示") }
+                        if (tier != Tier.JUNK) TextButton(onClick = { vm.markJunk(e) }) { Text("不要") }
+                        TextButton(onClick = { vm.dismiss(e) }) { Text("完了") }
                     }
                 }
             }
@@ -133,7 +133,7 @@ private fun ChatChoice(vm: MainViewModel, e: Entry) {
     val current = rules[ChatRules.key(e.packageName, e.title)]
     Text("${ChatRules.chatName(e.title)}:", style = MaterialTheme.typography.labelMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(ChatMode.ALWAYS to "⭐ Always on top", ChatMode.MENTIONS to "@ Only when mentioned", ChatMode.MUTE to "🔕 Mute").forEach { (mode, label) ->
+        listOf(ChatMode.ALWAYS to "⭐ 常に上部", ChatMode.MENTIONS to "@ メンション時のみ", ChatMode.MUTE to "🔕 ミュート").forEach { (mode, label) ->
             FilterChip(selected = current == mode, onClick = { vm.setChatMode(e, if (current == mode) null else mode) }, label = { Text(label) })
         }
     }

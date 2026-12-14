@@ -82,9 +82,9 @@ fun TierBar(selected: Tier?, cleared: Boolean, counts: Map<Tier, Int>, clearedCo
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             items(Tier.entries) { t ->
-                FilterChip(selected = selected == t, onClick = { onTier(t.id) }, label = { Text("${t.emoji} ${t.label} ${counts[t] ?: 0}") })
+                FilterChip(selected = selected == t, onClick = { onTier(t.id) }, label = { Text("${t.emoji} ${t.jaLabel()} ${counts[t] ?: 0}") })
             }
-            item { FilterChip(selected = cleared, onClick = { onTier(HomeView.CLEARED) }, label = { Text("↩️ Cleared $clearedCount") }) }
+            item { FilterChip(selected = cleared, onClick = { onTier(HomeView.CLEARED) }, label = { Text("↩️ 削除済み $clearedCount") }) }
         }
     }
 }

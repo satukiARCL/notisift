@@ -144,7 +144,7 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
             LaunchedEffect(Unit) { focus.requestFocus() }
             OutlinedTextField(
                 view.search, vm::searchHome, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                label = { Text("Search by app, sender or text") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                label = { Text("アプリ名・送信者・本文で検索") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
             )
         }
         if (nothingYet && settings?.stopped == false) item(key = "sample") { SampleInbox() }
@@ -165,11 +165,11 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
                 if (compact) {
                     FilterChip(selected = byDay, onClick = { vm.setGroupByDay(!byDay) }, label = { Text(stringResource(R.string.home_by_day)) })
                 } else {
-                    FilterChip(selected = !byDay, onClick = { vm.setGroupByDay(false) }, label = { Text("By group") })
-                    FilterChip(selected = byDay, onClick = { vm.setGroupByDay(true) }, label = { Text("By day") })
+                    FilterChip(selected = !byDay, onClick = { vm.setGroupByDay(false) }, label = { Text("グループ別") })
+                    FilterChip(selected = byDay, onClick = { vm.setGroupByDay(true) }, label = { Text("日付別") })
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { if (tierTotal > CONFIRM_CLEAR_OVER) confirmClear = shown else vm.clearAll(shown) }) { Text("Clear all $tierTotal") }
+                TextButton(onClick = { if (tierTotal > CONFIRM_CLEAR_OVER) confirmClear = shown else vm.clearAll(shown) }) { Text("すべて削除 (${tierTotal}件)") }
             }
         }
         if (entries.isEmpty() && !nothingYet) item(key = "empty") {
@@ -177,9 +177,9 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
         }
         if (!wide && groups.size > 1) item(key = "cats") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(selected = selected == null, onClick = { onCategory(null) }, label = { Text("Everything") }) }
+                item { FilterChip(selected = selected == null, onClick = { onCategory(null) }, label = { Text("すべて") }) }
                 items(groups.keys.toList()) { c ->
-                    FilterChip(selected = selected == c, onClick = { onCategory(c.id) }, label = { Text("${c.emoji()} ${c.label} ${groups.getValue(c).size}") })
+                    FilterChip(selected = selected == c, onClick = { onCategory(c.id) }, label = { Text("${c.emoji()} ${c.jaLabel()} ${groups.getValue(c).size}") })
                 }
             }
         }
@@ -188,8 +188,8 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
         // The query hit its limit, so there may be more: load the next page instead of hiding it.
         if (entries.size >= view.limit) item(key = "more") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Showing the newest ${entries.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = vm::showMore) { Text("Show more") }
+                Text("最新 ${entries.size} 件を表示中", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = vm::showMore) { Text("もっと見る") }
             }
         }
     }
@@ -197,20 +197,20 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
     confirmClear?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmClear = null },
-            title = { Text("Clear all ${counts[t] ?: 0} in ${t.label}?") },
-            text = { Text("They move to Cleared, where you can restore them for ${settings?.retentionDays ?: 14} days.") },
-            confirmButton = { TextButton(onClick = { vm.clearAll(t); confirmClear = null }) { Text("Clear all") } },
-            dismissButton = { TextButton(onClick = { confirmClear = null }) { Text("Cancel") } },
+            title = { Text("「${t.jaLabel()}」の ${counts[t] ?: 0} 件をすべて削除しますか？") },
+            text = { Text("「削除済み」タブに移動し、${settings?.retentionDays ?: 14} 日間はいつでも復元できます。") },
+            confirmButton = { TextButton(onClick = { vm.clearAll(t); confirmClear = null }) { Text("すべて削除") } },
+            dismissButton = { TextButton(onClick = { confirmClear = null }) { Text("キャンセル") } },
         )
     }
 
     confirmRestore?.let { list ->
         AlertDialog(
             onDismissRequest = { confirmRestore = null },
-            title = { Text("Restore ${list.size} notifications?") },
-            text = { Text("They go back to Home, and important ones back on top of your drawer.") },
-            confirmButton = { TextButton(onClick = { vm.restore(list); confirmRestore = null }) { Text("Restore") } },
-            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("Cancel") } },
+            title = { Text("${list.size} 件の通知を復元しますか？") },
+            text = { Text("ホームに戻り、「重要」の通知は通知欄の上部にも再表示されます。") },
+            confirmButton = { TextButton(onClick = { vm.restore(list); confirmRestore = null }) { Text("復元") } },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("キャンセル") } },
         )
     }
 
@@ -228,11 +228,11 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier, tier: String, onTier: (Str
 }
 
 private fun emptyText(view: HomeView, retentionDays: Int): String = when {
-    view.searching -> "No notifications match “${view.search.trim()}”."
-    view.cleared -> "Nothing cleared. Anything you clear or swipe away, here or in the drawer, waits here for $retentionDays days so you can put it back."
-    view.tier == Tier.IMPORTANT -> "Nothing important right now. Chats, codes and anything that matters go on top of your drawer."
-    view.tier == Tier.JUNK -> "No junk. Repeated ads and spam land here instead of your drawer."
-    else -> "All caught up. Promotions, news and updates wait here instead of in your drawer."
+    view.searching -> "「${view.search.trim()}」に一致する通知はありません。"
+    view.cleared -> "削除済みの通知はありません。削除またはスワイプした通知は、ここから $retentionDays 日間復元できます。"
+    view.tier == Tier.IMPORTANT -> "現在「重要」な通知はありません。チャットや認証コード、大切な連絡は通知欄の上部に残ります。"
+    view.tier == Tier.JUNK -> "「不要」な通知はありません。繰り返しの広告やスパムは通知欄の代わりにここに格納されます。"
+    else -> "すべて確認済みです。プロモーション・ニュース・更新通知などは通知欄の代わりにここで静かに待機します。"
 }
 
 /** A titled run of entries on Home: one group, one calendar day, one tier of search results, or one day of clearing. */
@@ -242,24 +242,24 @@ private fun homeSections(visible: List<Entry>, view: HomeView, byDay: Boolean): 
     val now = System.currentTimeMillis()
     return when {
         view.searching -> visible.groupBy { Tier.of(it.action) }.toSortedMap(compareBy { it.ordinal })
-            .map { (t, list) -> Section("s-${t.id}", "${t.emoji}  ${t.label}", list, byGroup = false) }
+            .map { (t, list) -> Section("s-${t.id}", "${t.emoji}  ${t.jaLabel()}", list, byGroup = false) }
         view.cleared -> {
             // Cleared before 0.1.2 recorded when: those have no clearing day, so they share one last section.
             val (dated, undated) = visible.partition { it.dismissedAt > 0 }
             byDay(dated, Entry::dismissedAt, now)
-                .map { Section("c-${it.day}", "Cleared ${it.title.lowercase().takeIf { t -> t == "today" || t == "yesterday" } ?: it.title}", it.items, byGroup = false) } +
-                listOfNotNull(undated.takeIf { it.isNotEmpty() }?.let { Section("c-earlier", "Cleared earlier", it, byGroup = false) })
+                .map { Section("c-${it.day}", "削除済み: ${it.title}", it.items, byGroup = false) } +
+                listOfNotNull(undated.takeIf { it.isNotEmpty() }?.let { Section("c-earlier", "それ以前の削除済み", it, byGroup = false) })
         }
         byDay -> byDay(visible, Entry::postedAt, now).map { Section("d-${it.day}", it.title, it.items, byGroup = true) }
         else -> visible.groupBy { Category.fromId(it.category) }.toSortedMap(compareBy { it.ordinal })
-            .map { (c, list) -> Section("h-${c.id}", "${c.emoji()}  ${c.label}", list, byGroup = false) }
+            .map { (c, list) -> Section("h-${c.id}", "${c.emoji()}  ${c.jaLabel()}", list, byGroup = false) }
     }
 }
 
 @Composable
 private fun CategoryRow(category: Category?, count: Int, selected: Boolean, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(category?.let { "${it.emoji()}  ${it.label}" } ?: "Everything") },
+        headlineContent = { Text(category?.let { "${it.emoji()}  ${it.jaLabel()}" } ?: "すべて") },
         trailingContent = { Text("$count") },
         colors = ListItemDefaults.colors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
         modifier = Modifier.clickable(onClick = onClick),
@@ -278,7 +278,7 @@ private fun EntryList(
         header()
         if (sections.isNotEmpty() && (showHint || cleared)) item(key = "hint") {
             Text(
-                if (cleared) "Swipe → or tap Restore to put one back" else "Swipe → to show in the drawer · swipe ← when done",
+                if (cleared) "右へスワイプまたは「復元」で元に戻せます" else "右へスワイプで重要に表示 · 左へスワイプで完了",
                 Modifier.tourTarget("swipe"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -286,9 +286,9 @@ private fun EntryList(
             val list = section.entries
             val folded = section.key in collapsed
             item(key = section.key) {
-                SectionHeader("${section.title} · ${list.size}", folded, onToggle = { collapsed = if (folded) collapsed - section.key else collapsed + section.key }) {
-                    if (cleared) TextButton(onClick = { onRestore(list) }) { Text("Restore") }
-                    else TextButton(onClick = { vm.clearTier(list) }) { Text("Clear") }
+                SectionHeader("${section.title} · ${list.size}件", folded, onToggle = { collapsed = if (folded) collapsed - section.key else collapsed + section.key }) {
+                    if (cleared) TextButton(onClick = { onRestore(list) }) { Text("復元") }
+                    else TextButton(onClick = { vm.clearTier(list) }) { Text("クリア") }
                 }
             }
             if (folded) return@forEach
@@ -315,8 +315,8 @@ private fun EntryList(
 private fun SectionHeader(title: String, folded: Boolean, onToggle: () -> Unit, action: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .clickable(onClickLabel = if (folded) "Expand" else "Collapse", onClick = onToggle)
-            .semantics { stateDescription = if (folded) "Collapsed" else "Expanded" }
+            .clickable(onClickLabel = if (folded) "展開" else "折りたたむ", onClick = onToggle)
+            .semantics { stateDescription = if (folded) "折りたたみ済み" else "展開中" }
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,17 +332,17 @@ private fun DayGroupRow(category: Category, items: List<Entry>, open: Boolean, o
     val apps = items.map { it.appLabel }.distinct()
     Card(
         Modifier.fillMaxWidth().padding(start = 12.dp)
-            .clickable(onClickLabel = if (open) "Collapse" else "Expand", onClick = onToggle)
-            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+            .clickable(onClickLabel = if (open) "折りたたむ" else "展開", onClick = onToggle)
+            .semantics { stateDescription = if (open) "展開中" else "折りたたみ済み" },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 10.dp)) {
-                Text("${category.emoji()}  ${category.label} · ${items.size}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(apps.take(3).joinToString(", ") + if (apps.size > 3) " +${apps.size - 3}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${category.emoji()}  ${category.jaLabel()} · ${items.size}件", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(apps.take(3).joinToString(", ") + if (apps.size > 3) " 他${apps.size - 3}件" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = onClear) { Text("Clear") }
+            TextButton(onClick = onClear) { Text("クリア") }
         }
     }
 }
@@ -354,17 +354,17 @@ private fun BusyChatsCard(busy: List<BusyChat>, onMentions: () -> Unit, onLater:
     val total = busy.sumOf { it.count }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("💬 Busy group chats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("💬 通知が多いグループチャット", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "${if (busy.size == 1) "This group" else "These ${busy.size} groups"} put $total messages on top today. " +
-                    "Show them only when someone mentions you or replies to you? The rest waits in Later.",
+                "${if (busy.size == 1) "このグループ" else "これら ${busy.size} 件のグループ"}から今日 $total 件のメッセージが届きました。" +
+                    "自分へのメンションや返信だけ上部に表示し、残りは「あとで」にまとめますか？",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            busy.take(4).forEach { Text("· ${it.chat} (${it.appLabel}) · ${it.count}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (busy.size > 4) Text("· and ${busy.size - 4} more", style = MaterialTheme.typography.bodySmall)
+            busy.take(4).forEach { Text("· ${it.chat} (${it.appLabel}) · ${it.count}件", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (busy.size > 4) Text("· 他 ${busy.size - 4} 件", style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Button(onClick = onMentions) { Text("Only when mentioned") }
-                TextButton(onClick = onLater) { Text("Not now") }
+                androidx.compose.material3.Button(onClick = onMentions) { Text("メンション時のみ") }
+                TextButton(onClick = onLater) { Text("あとで") }
             }
         }
     }
@@ -376,14 +376,14 @@ private fun BusyChatsCard(busy: List<BusyChat>, onMentions: () -> Unit, onLater:
 private fun QuietedGroupsCard(groups: List<BusyChat>, onKeep: () -> Unit, onOk: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("🤫 Quieted ${groups.size} group chat${if (groups.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("🤫 ${groups.size} 件のグループチャットを静かに整理しました", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Sale posts, forwards and busy days wait in Later. Messages that mention you still go on top (add your names in Settings → Your choices). 1:1 chats are never quieted.",
+                "宣伝投稿や転送、通知が多いチャットを「あとで」に移動しました。あなた宛てのメンションは引き続き上部に表示されます（設定 → あなたのルール で名前を登録できます）。1対1のチャットは静かにしません。",
                 style = MaterialTheme.typography.bodyMedium,
             )
             ChatList(groups)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onKeep) { Text("Keep them on top") }
+                TextButton(onClick = onKeep) { Text("常に上部に残す") }
                 androidx.compose.material3.Button(onClick = onOk) { Text("OK") }
             }
         }
@@ -396,16 +396,16 @@ private fun QuietedGroupsCard(groups: List<BusyChat>, onKeep: () -> Unit, onOk: 
 private fun IgnoredGroupsCard(groups: List<BusyChat>, onMentions: () -> Unit, onNotNow: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("🧠 You never open these", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("🧠 ほとんど開かれていないグループ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "${if (groups.size == 1) "This group" else "These ${groups.size} groups"} sent many messages this week and you opened none. " +
-                    "Show them on top only when someone mentions you?",
+                "${if (groups.size == 1) "このグループ" else "これら ${groups.size} 件のグループ"}は今週多くの通知が届いていますが一度も開かれていません。" +
+                    "メンションされた時だけ上部に表示しますか？",
                 style = MaterialTheme.typography.bodyMedium,
             )
             ChatList(groups)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Button(onClick = onMentions) { Text("Only when mentioned") }
-                TextButton(onClick = onNotNow) { Text("Not now") }
+                androidx.compose.material3.Button(onClick = onMentions) { Text("メンション時のみ") }
+                TextButton(onClick = onNotNow) { Text("あとで") }
             }
         }
     }
@@ -413,6 +413,6 @@ private fun IgnoredGroupsCard(groups: List<BusyChat>, onMentions: () -> Unit, on
 
 @Composable
 private fun ChatList(groups: List<BusyChat>) {
-    groups.take(4).forEach { Text("· ${it.chat} (${it.appLabel}) · ${it.count}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (groups.size > 4) Text("· and ${groups.size - 4} more", style = MaterialTheme.typography.bodySmall)
+    groups.take(4).forEach { Text("· ${it.chat} (${it.appLabel}) · ${it.count}件", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (groups.size > 4) Text("· 他 ${groups.size - 4} 件", style = MaterialTheme.typography.bodySmall)
 }

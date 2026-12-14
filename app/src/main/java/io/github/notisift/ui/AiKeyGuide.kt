@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 
 /** Where to get a key for each hosted provider. Free tiers first: they're enough for one phone. */
 private val keyPages = listOf(
-    "Gemini (free tier)" to "https://aistudio.google.com/apikey",
-    "Groq (free tier)" to "https://console.groq.com/keys",
+    "Gemini（無料枠あり）" to "https://aistudio.google.com/apikey",
+    "Groq（無料枠あり）" to "https://console.groq.com/keys",
     "Perplexity" to "https://www.perplexity.ai/account/api/keys",
     "OpenAI" to "https://platform.openai.com/api-keys",
     "Anthropic" to "https://console.anthropic.com/settings/keys",
@@ -61,20 +61,19 @@ fun AiKeySteps(vm: MainViewModel, onUseKey: (String) -> Unit) {
         onPauseOrDispose { }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Fastest: sign in to OpenRouter and NotiSift gets its own key, no copying. One account reaches Claude, GPT, Gemini, Perplexity Sonar and more.", style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = { vm.connectOpenRouter() }, enabled = !connecting) { Text(if (connecting) "Waiting for OpenRouter…" else "Connect OpenRouter") }
-        Text("Or get a key from one provider (opens your browser), copy it and come back:", style = MaterialTheme.typography.bodyMedium)
+        Text("一番手軽な方法：OpenRouter にサインインすると、コピー不要で専用キーを自動取得できます（Claude / GPT / Gemini / Perplexity 等に対応）。", style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = { vm.connectOpenRouter() }, enabled = !connecting) { Text(if (connecting) "OpenRouter 待機中…" else "OpenRouter と連携") }
+        Text("または各プロバイダのキー発行ページ（ブラウザが開きます）でキーを取得してコピーしてください：", style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             keyPages.forEach { (name, url) -> AssistChip(onClick = { fetching = true; runCatching { links.openUri(url) } }, label = { Text(name) }) }
         }
         copied?.let { key ->
-            Button(onClick = { onUseKey(key); copied = null; fetching = false }) { Text("Use the key you copied (${key.take(7)}…)") }
+            Button(onClick = { onUseKey(key); copied = null; fetching = false }) { Text("コピーしたキーを貼り付け (${key.take(7)}…)") }
         }
-        Text("Paste it in the API key box. NotiSift works out which provider it is.", style = MaterialTheme.typography.bodyMedium)
-        Text("Then tap Save & test. A green line means it's working.", style = MaterialTheme.typography.bodyMedium)
+        Text("下の「API キー」欄に貼り付けると、プロバイダが自動判定されます。", style = MaterialTheme.typography.bodyMedium)
+        Text("その後「保存してテスト」をタップし、緑色の成功メッセージが出れば完了です。", style = MaterialTheme.typography.bodyMedium)
         Text(
-            "Only notifications from apps set to 🤖 Smart are sent, as title and text. Codes, chats, calls and money never leave the phone. " +
-                "Running your own Ollama or LM Studio? Pick it as the provider instead; no key needed.",
+            "「AI」設定のアプリからの通知タイトルと本文が選択したAIへ送信されます（ローカル Ollama / LM Studio を使う場合はキー不要です）。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -85,15 +84,14 @@ fun AiKeySteps(vm: MainViewModel, onUseKey: (String) -> Unit) {
 fun AiKeyCard(onAddKey: () -> Unit, onNotNow: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("🤖 Make sorting smarter (optional)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("🤖 AIキーを設定してさらに賢く整理（任意）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "NotiSift is sorting with built-in rules on this phone. Add an AI decision model and it reads each notification from " +
-                    "your Smart apps, so a bank alert and a bank promo land in different places. Free keys from Gemini or Groq are enough.",
+                "現在は端末内ルールのみで整理しています。Gemini などの無料 API キーを設定すると、1通ごとの本文を読んで精度高く仕分け＆日本語ダイジェスト要約を行えます。",
                 style = MaterialTheme.typography.bodyMedium,
             )
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddKey) { Text("Add a key") }
-                TextButton(onClick = onNotNow) { Text("Not now") }
+                Button(onClick = onAddKey) { Text("キーを設定") }
+                TextButton(onClick = onNotNow) { Text("あとで") }
             }
         }
     }

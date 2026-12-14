@@ -58,10 +58,10 @@ import io.github.notisift.scan.Suggestion
 
 /** [active] holds apps that posted recently, so the default list is the handful that actually notify. */
 private enum class AppFilter(val label: String, val matches: (Policy, Set<String>) -> Boolean) {
-    ACTIVE("Active", { p, active -> p.packageName in active }),
-    PENDING("Suggestions", { p, _ -> p.mode.isBlank() && p.suggestedMode.isNotBlank() && p.suggestedMode != AppMode.UNMANAGED.id }),
-    MANAGED("Chosen", { p, _ -> AppMode.fromId(p.mode)?.let { m -> m != AppMode.UNMANAGED } == true }),
-    ALL("All", { _, _ -> true }),
+    ACTIVE("通知あり", { p, active -> p.packageName in active }),
+    PENDING("提案あり", { p, _ -> p.mode.isBlank() && p.suggestedMode.isNotBlank() && p.suggestedMode != AppMode.UNMANAGED.id }),
+    MANAGED("設定済み", { p, _ -> AppMode.fromId(p.mode)?.let { m -> m != AppMode.UNMANAGED } == true }),
+    ALL("すべて", { _, _ -> true }),
 }
 
 @Composable
@@ -95,38 +95,38 @@ fun AppsScreen(vm: MainViewModel, modifier: Modifier) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Card {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Choose per app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("アプリごとの方針設定", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "⭐ Important: always on top · 🤖 Smart: the AI sorts each one · 🕓 Later: waits in NotiSift · 🗑️ Junk: hidden. " +
-                            "New apps start on Smart. Scan to get a suggestion for every app; nothing changes until you use it. " +
-                            (vm.cloudProvider()?.let { "With AI on, the scan sends app names and a few notification titles to $it, never chats, codes, money or calls." }
-                                ?: "The scan runs on this phone."),
+                        "⭐ 重要：常に通知欄の上部に表示 · 🤖 AI：1通ずつAIが判定 · 🕓 あとで：NotiSift内で静かに待機 · 🗑️ 不要：通知欄から自動非表示。\n" +
+                            "新しいアプリは「AI」で開始します。スキャンすると全アプリの推奨設定を提案します（適用するまで変更されません）。" +
+                            (vm.cloudProvider()?.let { "AIオン時はアプリ名と一部のタイトルを $it に送信して判定します。" }
+                                ?: "端末内ルールで判定します。"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = { vm.scanDevice() }, enabled = !scan.running) {
-                            Icon(Icons.Outlined.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text(if (scan.running) "Scanning…" else "Suggest for all apps")
+                            Icon(Icons.Outlined.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text(if (scan.running) "スキャン中…" else "全アプリの推奨設定を診断")
                         }
                         if (bulk.isNotEmpty() && !scan.running) {
-                            FilledTonalButton(onClick = { vm.applySuggestions(bulk.map(::toSuggestion)) }) { Text("Use all ${bulk.size}") }
+                            FilledTonalButton(onClick = { vm.applySuggestions(bulk.map(::toSuggestion)) }) { Text("まとめて適用 (${bulk.size})") }
                         }
                     }
                     if (scan.running && scan.total > 0) LinearProgressIndicator(progress = { scan.done.toFloat() / scan.total }, modifier = Modifier.fillMaxWidth())
                     scan.message?.let { message ->
                         val after = when {
                             scan.running -> ""
-                            pending.isEmpty() -> " · every app already has a choice"
-                            else -> " · ${pending.size} waiting below"
+                            pending.isEmpty() -> " · すべてのアプリに設定済み"
+                            else -> " · ${pending.size} 件の未適用提案あり"
                         }
                         Text(message + after, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (needsTap.isNotEmpty() && !scan.running) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "🗑️ ${needsTap.size} ${if (needsTap.size == 1) "app is" else "apps are"} suggested for Junk. Tap Use it on each one, so a wrong guess can't hide an app.",
+                                "🗑️ ${needsTap.size} 件のアプリが「不要」候補です。誤非表示を防ぐため各カードの「適用」をタップして確定してください。",
                                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                             )
-                            TextButton(onClick = { filter = AppFilter.PENDING }) { Text("Review") }
+                            TextButton(onClick = { filter = AppFilter.PENDING }) { Text("確認") }
                         }
                     }
                 }
@@ -134,7 +134,7 @@ fun AppsScreen(vm: MainViewModel, modifier: Modifier) {
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("アプリを検索") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AppFilter.entries) { f ->
                         FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.label} ${policies.count { f.matches(it, active) }}") })
@@ -146,9 +146,9 @@ fun AppsScreen(vm: MainViewModel, modifier: Modifier) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     when {
-                        policies.isEmpty() -> "Run a scan to list your apps."
-                        filter == AppFilter.ACTIVE && query.isBlank() -> "No app has notified in the last 2 weeks. See All for every app."
-                        else -> "No apps match."
+                        policies.isEmpty() -> "スキャンを実行してアプリ一覧を取得してください。"
+                        filter == AppFilter.ACTIVE && query.isBlank() -> "過去2週間以内に通知を出したアプリはありません。「すべて」タブで全アプリを確認できます。"
+                        else -> "一致するアプリがありません。"
                     },
                     Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -166,10 +166,10 @@ private fun toSuggestion(p: Policy) = Suggestion(
 
 /** The four choices, in the same words as the rest of the app. */
 private enum class AppChoice(val label: String, val mode: AppMode, val explain: String) {
-    IMPORTANT("⭐ Important", AppMode.ALWAYS_KEEP, "Always on top of your drawer."),
-    SMART("🤖 Smart", AppMode.AUTO, "The AI sorts each one: a delivery update goes on top, a sale waits in Later."),
-    LATER("🕓 Later", AppMode.BUNDLE, "Always waits in NotiSift. Nothing on top."),
-    JUNK("🗑️ Junk", AppMode.BLOCK, "Always hidden. Still findable in Junk."),
+    IMPORTANT("⭐ 重要", AppMode.ALWAYS_KEEP, "常に通知欄の上部に表示します。"),
+    SMART("🤖 AI", AppMode.AUTO, "1通ごとにAIが仕分けます（例：配送通知は重要、セール広告はあとで）。"),
+    LATER("🕓 あとで", AppMode.BUNDLE, "常にNotiSift内で静かに待機させます。"),
+    JUNK("🗑️ 不要", AppMode.BLOCK, "常に通知欄から隠します（「不要」タブから後で確認可）。"),
     ;
 
     companion object {
@@ -206,22 +206,22 @@ private fun AppCard(vm: MainViewModel, p: Policy, onEdit: () -> Unit) {
                 }
             }
             Text(
-                choice?.explain ?: "Left alone: NotiSift doesn't touch this app.",
+                choice?.explain ?: "管理対象外：このアプリの通知には触れません。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (suggested != null && suggested != choice) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Suggested: ${suggested.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-                    TextButton(onClick = { vm.setMode(p.packageName, p.label, suggested.mode) }) { Text("Use it") }
+                    Text("推奨: ${suggested.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    TextButton(onClick = { vm.setMode(p.packageName, p.label, suggested.mode) }) { Text("適用") }
                 }
             }
             Row {
-                TextButton(onClick = onEdit) { Text(if (p.instructions.isBlank()) "Tell the AI about this app" else "Edit what the AI knows") }
+                TextButton(onClick = onEdit) { Text(if (p.instructions.isBlank()) "AIへの個別指示を追加" else "AIへの個別指示を編集") }
                 TextButton(onClick = {
                     context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, p.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
-                }) { Text("Android settings") }
+                }) { Text("Android 設定") }
             }
         }
     }
@@ -232,14 +232,14 @@ private fun InstructionsDialog(p: Policy, onDismiss: () -> Unit, onSave: (String
     var text by remember { mutableStateOf(p.instructions) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("What should the AI know about ${p.label}?") },
+        title = { Text("${p.label} に関する AI への指示") },
         text = {
             OutlinedTextField(
                 text, { text = it }, Modifier.fillMaxWidth(), minLines = 4,
-                placeholder = { Text("e.g. Put order and delivery updates on top. Anything about deals or recommendations is junk.") },
+                placeholder = { Text("例：注文や配送の通知は重要に残し、セールやおすすめ商品の通知は不要にして。") },
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
     )
 }

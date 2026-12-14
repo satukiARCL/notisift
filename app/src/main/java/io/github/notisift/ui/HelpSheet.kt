@@ -37,101 +37,93 @@ private data class Topic(val title: String, val lines: List<String>, val action:
 
 private fun topics(cloudProvider: String?) = listOf(
     Topic(
-        "📥 What NotiSift does",
+        "📥 NotiSift の仕組み",
         listOf(
-            "It sorts your notification drawer: what matters stays on top, the rest waits quietly until you want it.",
-            "⭐ Important: copies of the originals at the top of the drawer. Tapping one opens the exact chat or item.",
-            "🕓 Later: one silent row per group (News, Promotions…). Open NotiSift to read them.",
-            "🗑️ Junk: never shown in the drawer, kept in the app in case you need it.",
-            "It sorts after a notification arrives, so an app's own sound can still play first. Make noisy apps' channels silent in Apps → Android settings.",
+            "通知欄を自動で整理します。大切な通知だけを上に残し、それ以外は邪魔にならないよう静かにまとめます。",
+            "⭐ 重要：元の通知のコピーを通知欄の上部に残します。タップすると該当のチャットや画面を直接開けます。",
+            "🕓 あとで：グループごとに静かなまとめ行にします（ニュース、セールなど）。後からアプリ内で確認できます。",
+            "🗑️ 不要：通知欄からは即座に隠しますが、アプリ内の「不要」タブに一定期間残るため復元も可能です。",
+            "通知が到着したあとに整理するため、元アプリの着信音が鳴る場合があります。うるさいアプリは「アプリ → Android 設定」でチャンネル音をオフにすると快適です。",
         ),
     ),
     Topic(
-        "🚀 Getting started",
+        "🚀 はじめかた",
         listOf(
-            "1. Allow access: Android asks you to let NotiSift read notifications. Nothing leaves the phone unless you add an AI.",
-            "2. Set up my apps: every app gets a starting choice. You can change any of them later.",
-            "3. Preview: NotiSift shows what it would do without moving anything. When it looks right, tap Start sorting.",
+            "1. アクセス許可：Android の通知アクセスを許可します。AI キーを設定しない限り外部送信は行われません。",
+            "2. アプリ初期設定：インストール済みアプリに初期方針を自動割り当てします（あとから変更可能）。",
+            "3. プレビュー：最初は通知を動かさずにシミュレーションします。結果が良ければ「整理を開始」を押してください。",
         ),
     ),
     Topic(
-        "🤖 AI is optional",
+        "🤖 AI 設定と日本語ダイジェスト",
         listOf(
-            if (cloudProvider == null) "Right now everything is decided on this phone with built-in rules: codes, people, money and calls stay on top; promotions, news and updates go to Later; repeats go to Junk."
-            else "Right now decisions use $cloudProvider. Without it, NotiSift falls back to its built-in rules on this phone.",
-            "Adding an AI makes sorting smarter for apps set to Smart: it reads each notification and picks Important, Later or Junk, and a group.",
-            "Paste one key in Settings → Advanced (Perplexity, OpenAI, Anthropic, Gemini, OpenRouter, Groq, or your own Ollama / LM Studio). NotiSift works out the provider from the key. Save & test checks it.",
-            "Only the title and text of notifications from Smart apps are sent. Codes, chats, calls, alarms and ongoing notifications are always decided on the phone.",
+            if (cloudProvider == null) "現在は端末内ルールのみで判定しています。認証コード・メッセージ・決済・通話は上に残り、プロモやニュースは「あとで」へ移動します。"
+            else "現在は $cloudProvider を使用して判定しています。通信できない場合は端末内ルールへ自動フォールバックします。",
+            "「設定 → 詳細設定」に Gemini などの API キーを貼り付けて「保存してテスト」を押すと、1通ごとの本文をAIが読んで精度高く分類します。",
+            "一定時間（デフォルト2時間ごと）に未読の「あとで」通知が溜まると、日本語のダイジェスト要約通知を自動で配信します。",
+            "通話・アラーム・進行中通知・OS隠匿通知は常に端末内で保護されます。",
         ),
-        "Open Settings" to Tab.SETTINGS,
+        "設定を開く" to Tab.SETTINGS,
     ),
     Topic(
-        "📱 Choosing per app",
+        "📱 アプリごとの設定",
         listOf(
-            "⭐ Important: always on top. Best for apps where every notification matters (authenticators).",
-            "🤖 Smart: NotiSift decides each one. A delivery update goes on top, a sale from the same app waits in Later. Most apps belong here.",
-            "🕓 Later: always waits in NotiSift. Good for news and shopping apps.",
-            "🗑️ Junk: always hidden. Good for games and apps that only advertise.",
-            "Active lists apps that notified in the last 2 weeks. Suggestions are the scan's picks; Use all applies them.",
+            "⭐ 重要：常に上部に表示（認証アプリなど全通知が重要なもの向け）。",
+            "🤖 AI：1通ずつ内容をAI判定します（配送は重要、セールはあとで等。多くのアプリに最適）。",
+            "🕓 あとで：常に「あとで」に待機させます（ニュースや通販アプリ向け）。",
+            "🗑️ 不要：常に通知欄から隠します（広告のみのアプリ向け）。",
+            "「通知あり」タブには過去2週間以内に通知を出したアプリが表示されます。",
         ),
-        "Open Apps" to Tab.APPS,
+        "アプリ一覧を開く" to Tab.APPS,
     ),
     Topic(
-        "🏷️ Groups",
+        "🏷️ グループと詳細ルール",
         listOf(
-            "Every notification gets a group: People & messages, Codes, Money, Orders, News, Promotions and more.",
-            "News, social, video and game apps keep their app's group, so a headline about a flight stays in News.",
-            "Settings → Groups lets you send a whole group somewhere: for example News always to Later. People, codes, money and calls can never be hidden this way.",
+            "すべての通知は「人・メッセージ」「認証コード」「お金・請求」「注文・配送」「ニュース」「セール・広告」などのグループに自動分類されます。",
+            "「設定 → グループ設定」から、特定のグループ（例：ニュース）をすべて「あとで」や「不要」に固定することもできます。",
         ),
-        "Open Settings" to Tab.SETTINGS,
+        "設定を開く" to Tab.SETTINGS,
     ),
     Topic(
-        "👆 Gestures and Undo",
+        "👆 操作と「元に戻す」",
         listOf(
-            "In the app, swipe → to put something back on top of the drawer, swipe ← when you're done with it.",
-            "Show in drawer and Junk also teach NotiSift: similar notifications go the same way next time. The Undo button takes back both.",
-            "Clear empties a group; Clear all empties the tab. Both can be undone.",
-            "In the drawer, swipe any row away as usual. Tap the count on a stack to expand it (Samsung).",
-            "Anything cleared, in the app or the drawer, waits in ↩️ Cleared on Home. Swipe → or tap Restore to put it back.",
-            "🔍 on Home searches every notification by app, sender or text.",
+            "アプリ内では右スワイプで「重要」に戻し、左スワイプで完了にします。",
+            "「重要に表示」や「不要」を選ぶと NotiSift が学習し、同じパターンの通知を次回から自動で同様に扱います。",
+            "削除・完了した通知は「↩️ 削除済み」タブに保存され（デフォルト14日間）、いつでも復元できます。",
+            "ホーム右上の 🔍 アイコンからアプリ名・送信者・本文で過去の通知を検索できます。",
         ),
     ),
     Topic(
-        "⏯️ Preview, Sorting and Off",
+        "⏯️ プレビュー・整理中・一時停止",
         listOf(
-            "Preview: NotiSift decides and lists what it would do, but leaves your drawer alone. Safe for trying it out.",
-            "Sorting: notifications are moved. The status card shows how many are on top and how many moved.",
-            "Off: NotiSift reads nothing, logs nothing and sends nothing.",
-            "Add the NotiSift tile to Quick Settings to switch between Sorting and Preview from the shade.",
+            "プレビュー：仕分け結果の記録のみ行い、実際の通知欄には触れません。",
+            "整理中：ルールとAIに従って通知欄を自動で整理します。",
+            "一時停止：通知の読み取り・記録・AI呼び出しをすべて停止します。",
+            "Android のクイック設定パネルに NotiSift タイルを追加すると、通知欄からワンタップで切り替えできます。",
         ),
     ),
     Topic(
-        "📌 In your drawer",
+        "📌 通知欄での表示仕様",
         listOf(
-            "⭐ Important · N is NotiSift's stack: newest first, at most 20 rows. Older ones stay in the app.",
-            "N waiting in NotiSift holds one row per Later group. Tap a group to open it in the app, or Clear to mark it read.",
-            "Busy group chats? Open a chat message on Home and pick ⭐ Always on top, @ Only when mentioned, or 🔕 Mute. Home also suggests this for groups you never open. Add the names people @mention you by in Settings.",
-            "Smart group chats: sale posts, forwards and very busy groups wait in Later unless they mention you. 1:1 chats are never quieted. Home's 🤫 card shows what was quieted; Keep them on top undoes it.",
-            "Each chat is one row in the drawer (WhatsApp · 12 new). Swiping it clears that chat's messages.",
-            "Prefer dates? Tap By day on Home: the drawer then shows 🕓 Today, 📅 Yesterday and earlier days (a week back) instead of groups, so older items don't drop out.",
-            "📌 Running in background holds always-on notifications (car apps, automations). Show brings them back.",
-            "After NotiSift updates, Android removes its rows. They're rebuilt, but those rebuilt rows open the app rather than the exact chat. New messages link to the chat again.",
+            "⭐ 重要（最大20件）は新着順に上部にまとまります。それより古い通知はアプリ内に残ります。",
+            "「待機中のグループ」は1グループ1行で静かに表示されます。タップでアプリを開き、スワイプで既読クリアできます。",
+            "「日付別」をオンにすると、グループ別ではなく「今日」「昨日」ごとのスタックで表示されます。",
+            "📌 バックグラウンド実行中 には常駐通知（車連携や自動化アプリ等）が集約されます。「表示」を押すと元に戻ります。",
         ),
     ),
     Topic(
-        "🔋 Keep it running",
+        "🔋 バックグラウンド動作を維持する",
         listOf(
-            "Samsung: Settings → Battery → Background usage limits → Never sleeping apps → add NotiSift.",
-            "Xiaomi: App info → Battery saver → No restrictions, and turn on Autostart. OnePlus / Oppo: allow background activity.",
-            "If Home says access is needed after an update, turn NotiSift off and on in Notification access.",
+            "端末の省電力機能によって停止される場合は、Android のアプリ情報 → バッテリー から「制限なし」に設定してください。",
+            "アップデート後にアクセス許可が切れた場合は、通知アクセス設定で一度オフ→オンにしてください。",
         ),
     ),
     Topic(
-        "🔒 Privacy",
+        "🔒 プライバシー",
         listOf(
-            "Everything is stored on this phone and excluded from backups.",
-            "History is kept for 14 days by default (Settings), then deleted. Settings → Delete notification history removes it now.",
-            "Notification text is treated as untrusted: NotiSift never follows instructions inside it.",
+            "設定や通知履歴は端末内にのみ保存され、クラウドバックアップには含まれません。",
+            "履歴は設定された日数（デフォルト14日）を過ぎると自動削除されます。設定画面から即時削除も可能です。",
+            "通知本文は信頼できない外部データとして扱い、本文中の指示にAIが従うことはありません。",
         ),
     ),
 )
@@ -150,17 +142,17 @@ fun HelpSheet(vm: MainViewModel, onOpen: (Tab) -> Unit, onTour: () -> Unit, onDi
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("How NotiSift works", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("Tap a topic to read it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("NotiSift ガイド", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text("項目をタップして詳細を表示します。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = onTour) { Text("Take the tour again") }
+                    TextButton(onClick = onTour) { Text("ツアーを再表示") }
                 }
             }
             items(topics(vm.cloudProvider()).withIndex().toList(), key = { it.index }) { (i, t) ->
                 val expanded = i in open
                 Card(Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") {
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (expanded) "折りたたむ" else "展開") {
                             open = if (expanded) open - i else open + i
                         }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,

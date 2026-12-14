@@ -78,31 +78,31 @@ fun StatusCard(vm: MainViewModel, compact: Boolean = false) {
             vm.setActive(true)
         }
     }
-    val where = vm.cloudProvider()?.let { "Decisions use $it" } ?: "Decisions are made on this phone with built-in rules (an AI is optional, see Help)"
+    val where = vm.cloudProvider()?.let { "$it で判定中" } ?: "端末内ルールで判定中（AIキーは設定から追加できます）"
 
     when {
         !access || !connected -> Status(
-            Icons.Outlined.Warning, if (!access) "Step 1 of 3 · Allow access" else "One step to go",
-            if (!access) "Allow NotiSift to read notifications so it can sort your drawer. Anything it moves stays in the app."
-            else "Android hasn't started NotiSift yet. Turn it off and on in the list.",
+            Icons.Outlined.Warning, if (!access) "ステップ 1/3 · 通知アクセスを許可" else "あと少しで完了です",
+            if (!access) "通知欄を整理するため、NotiSift に通知へのアクセスを許可してください。移動した通知もすべてアプリ内に残ります。"
+            else "Android がまだ NotiSift を起動していません。設定リストで一度オフにしてから再度オンにしてください。",
             MaterialTheme.colorScheme.errorContainer,
         ) {
             Button(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
-                Text("Allow access")
+                Text("アクセスを許可")
             }
         }
         s.stopped -> Status(
-            Icons.Outlined.PauseCircle, "Off",
-            "NotiSift isn't reading or sorting notifications, and nothing is sent anywhere.",
+            Icons.Outlined.PauseCircle, "一時停止中",
+            "NotiSift は現在通知の読み取り・整理を停止しています。データは外部へ送信されません。",
             MaterialTheme.colorScheme.surfaceVariant,
         ) {
-            Button(onClick = { vm.setStopped(false) }) { Text("Turn back on") }
+            Button(onClick = { vm.setStopped(false) }) { Text("整理を再開") }
         }
         // First run: nothing scanned yet. One tap gets every app a sensible choice before anything moves.
         s.observe && policies.isEmpty() && !skippedSetup -> Status(
-            Icons.Outlined.AutoAwesome, "Step 2 of 3 · Your apps",
-            if (scan.running) scan.message ?: "Looking at your apps…"
-            else "NotiSift looks at the apps on your phone and picks a starting choice for each. You can change any of them later in Apps.",
+            Icons.Outlined.AutoAwesome, "ステップ 2/3 · アプリ設定",
+            if (scan.running) scan.message ?: "インストール済みアプリを確認中…"
+            else "端末内のアプリを確認し、それぞれに適した初期方針を設定します。あとから「アプリ」タブでいつでも変更できます。",
             MaterialTheme.colorScheme.tertiaryContainer,
         ) {
             if (scan.running) {
@@ -111,27 +111,27 @@ fun StatusCard(vm: MainViewModel, compact: Boolean = false) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Button(onClick = { vm.setupApps() }) { Text("Set up my apps") }
-                TextButton(onClick = { skippedSetup = true }) { Text("Skip") }
+                Button(onClick = { vm.setupApps() }) { Text("アプリを自動設定") }
+                TextButton(onClick = { skippedSetup = true }) { Text("スキップ") }
             }
         }
         s.observe -> Status(
-            Icons.Outlined.PauseCircle, "Step 3 of 3 · Preview",
-            "Nothing moves yet: below is what NotiSift would do. $where. Turn on when it looks right.",
+            Icons.Outlined.PauseCircle, "ステップ 3/3 · プレビュー",
+            "まだ実際の通知は動かしません。下の仕分け結果を確認し、問題なければ整理を開始してください（$where）。",
             MaterialTheme.colorScheme.secondaryContainer,
         ) {
-            Button(onClick = turnOn) { Text("Start sorting") }
-            TextButton(onClick = { vm.setStopped(true) }) { Text("Turn off") }
+            Button(onClick = turnOn) { Text("整理を開始") }
+            TextButton(onClick = { vm.setStopped(true) }) { Text("一時停止") }
         }
         !healthy -> Status(
-            Icons.Outlined.Warning, "Needs attention",
-            "Android is hiding NotiSift's notifications, so what it moves can only be seen in this app. Turn them back on.",
+            Icons.Outlined.Warning, "通知設定の確認が必要",
+            "Android 側で NotiSift 自身の通知がオフになっているため、移動した通知が通知欄に表示されません。通知をオンにしてください。",
             MaterialTheme.colorScheme.errorContainer,
         ) {
             Button(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }) { Text("Fix in Android settings") }
-            TextButton(onClick = { vm.setActive(false) }) { Text("Preview only") }
+            }) { Text("Android 設定で修正") }
+            TextButton(onClick = { vm.setActive(false) }) { Text("プレビューのみ") }
         }
         compact -> CompactStatus(
             onTop = inShade, movedToday = removed,
@@ -140,13 +140,13 @@ fun StatusCard(vm: MainViewModel, compact: Boolean = false) {
             more = listOf(stringResource(R.string.home_preview_only) to { vm.setActive(false) }, stringResource(R.string.home_turn_off) to { vm.setStopped(true) }),
         )
         else -> Status(
-            Icons.Outlined.CheckCircle, "Sorting",
-            "⭐ $inShade important on top · $removed moved here today. $where.",
+            Icons.Outlined.CheckCircle, "整理中",
+            "⭐ 重要 $inShade 件 · 本日 $removed 件を移動済み · $where",
             MaterialTheme.colorScheme.primaryContainer,
         ) {
-            FilledTonalButton(onClick = { vm.cleanNow() }) { Text("Clean again") }
+            FilledTonalButton(onClick = { vm.cleanNow() }) { Text("今すぐ再整理") }
             // One everyday action; pausing is rarer, so it waits behind ⋯ (the Quick Settings tile does it too).
-            MoreMenu(listOf("Preview only" to { vm.setActive(false) }, "Turn off" to { vm.setStopped(true) }))
+            MoreMenu(listOf("プレビューのみ" to { vm.setActive(false) }, "一時停止" to { vm.setStopped(true) }))
         }
     }
 }

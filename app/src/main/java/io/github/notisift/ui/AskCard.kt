@@ -58,13 +58,13 @@ fun AskCard(vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = !thinking,
-            label = { Text("Tell NotiSift or ask") },
-            placeholder = { Text("Mute Instagram · Did my package ship?", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text("NotiSift に指示・質問する") },
+            placeholder = { Text("例: 楽天をあとで · 荷物は届いた？", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
             trailingIcon = {
-                if (thinking) CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "Thinking"; liveRegion = LiveRegionMode.Polite }, strokeWidth = 2.dp)
-                else IconButton(onClick = send, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send") }
+                if (thinking) CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "考え中"; liveRegion = LiveRegionMode.Polite }, strokeWidth = 2.dp)
+                else IconButton(onClick = send, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "送信") }
             },
         )
         (state as? MainViewModel.AskState.Done)?.let { done ->
@@ -82,22 +82,22 @@ private fun ReplyCard(done: MainViewModel.AskState.Done, onApply: (List<Proposal
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (val reply = done.reply) {
                 is AssistantReply.Rules -> {
-                    Text(if (reply.proposals.size == 1) "Add this rule?" else "Add these rules?", style = MaterialTheme.typography.titleSmall)
-                    reply.proposals.forEach { Text("• ${it.description}", style = MaterialTheme.typography.bodyMedium) }
-                    if (reply.skipped.isNotEmpty()) Note("Couldn't find ${reply.skipped.joinToString(", ") { "\"$it\"" }}, so it's left out.")
-                    Note("Messages from people, codes and calls are always kept on top.")
+                    Text(if (reply.proposals.size == 1) "このルールを追加しますか？" else "これらのルールを追加しますか？", style = MaterialTheme.typography.titleSmall)
+                    reply.proposals.forEach { Text("• ${it.jaDescription()}", style = MaterialTheme.typography.bodyMedium) }
+                    if (reply.skipped.isNotEmpty()) Note("${reply.skipped.joinToString(", ") { "「$it」" }} が見つからなかったため除外しました。")
+                    Note("人からのメッセージ・認証コード・通話は常に上部に残ります。")
                 }
                 is AssistantReply.Answer -> {
-                    Text(reply.text, style = MaterialTheme.typography.bodyLarge)
+                    Text(translateAssistantText(reply.text), style = MaterialTheme.typography.bodyLarge)
                     reply.sources.take(MAX_SOURCES_SHOWN).forEach { SourceRow(it) }
                 }
-                is AssistantReply.Unclear -> Text(reply.message, style = MaterialTheme.typography.bodyMedium)
+                is AssistantReply.Unclear -> Text(translateAssistantText(reply.message), style = MaterialTheme.typography.bodyMedium)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Note("By ${done.by}")
+                Note("回答: ${done.by}")
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onClose) { Text(if (done.reply is AssistantReply.Rules) "Cancel" else "Close") }
-                (done.reply as? AssistantReply.Rules)?.let { rules -> Button(onClick = { onApply(rules.proposals) }) { Text("Add") } }
+                TextButton(onClick = onClose) { Text(if (done.reply is AssistantReply.Rules) "キャンセル" else "閉じる") }
+                (done.reply as? AssistantReply.Rules)?.let { rules -> Button(onClick = { onApply(rules.proposals) }) { Text("追加") } }
             }
         }
     }
@@ -125,11 +125,11 @@ fun MovedUpCard(moved: List<Entry>, onUndo: () -> Unit, onOk: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Moved up ${moved.size} that may need you today", style = MaterialTheme.typography.titleSmall)
+            Text("今日確認が必要そうな ${moved.size} 件を「重要」へ移動しました", style = MaterialTheme.typography.titleSmall)
             moved.forEach { Text("• ${it.appLabel}: ${it.title}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Row {
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onUndo) { Text("Put back in Later") }
+                TextButton(onClick = onUndo) { Text("あとでに戻す") }
                 TextButton(onClick = onOk) { Text("OK") }
             }
         }

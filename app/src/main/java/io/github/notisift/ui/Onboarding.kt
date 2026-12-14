@@ -128,7 +128,7 @@ fun Onboarding(vm: MainViewModel, onDone: () -> Unit) {
 @Composable
 private fun StepDots(step: Step) {
     Row(
-        Modifier.padding(top = 16.dp, bottom = 8.dp).clearAndSetSemantics { contentDescription = "Step ${step.ordinal + 1} of ${Step.entries.size}" },
+        Modifier.padding(top = 16.dp, bottom = 8.dp).clearAndSetSemantics { contentDescription = "ステップ ${step.ordinal + 1} / ${Step.entries.size}" },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Step.entries.forEach { s ->
@@ -177,16 +177,16 @@ private fun Actions(primary: String, onPrimary: () -> Unit, secondary: String? =
 @Composable
 private fun WelcomeStep(onNext: () -> Unit, onSkip: () -> Unit) {
     StepLayout(actions = {
-        Actions("Get started", onNext, "Skip setup", onSkip)
+        Actions("はじめる", onNext, "セットアップをスキップ", onSkip)
     }) {
         BeforeAfter()
-        Title("Your drawer, sorted", "NotiSift keeps what matters on top and quietly sets the rest aside. Nothing is deleted.")
+        Title("通知欄をスッキリ整理", "NotiSift は大切な通知だけを上に残し、それ以外は静かにまとめます。通知が消えて失われることはありません。")
     }
 }
 
 private val messy = listOf(
-    "🛍️" to "48 hours only: 40% off everything", "💬" to "Alex: are we still on for 7?", "📰" to "Your morning briefing",
-    "🎮" to "Your energy is full!", "🔐" to "Your code is 48••••", "👥" to "People you may know",
+    "🛍️" to "48時間限定：全品40%オフセール", "💬" to "たかし：今夜19時で大丈夫？", "📰" to "今朝のニュースダイジェスト",
+    "🎮" to "スタミナが全回復しました！", "🔐" to "認証コードは 48•••• です", "👥" to "知り合いかも",
 )
 
 /** A looping before/after of a drawer: six mixed notifications become one short stack on top and two quiet rows. */
@@ -201,27 +201,27 @@ private fun BeforeAfter() {
     }
     Card(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "Example: six mixed notifications become two important ones on top, with news and games waiting and promotions in junk"
+            contentDescription = "例：6件の混在した通知が、重要な2件だけを上に残し、ニュースやゲームはあとで待機、広告は不要に整理されます"
         },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = RoundedCornerShape(28.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (sorted) "After NotiSift" else "Your drawer today",
+                if (sorted) "NotiSift 導入後" else "今の通知欄",
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             )
             AnimatedContent(sorted, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(300)) }, label = "drawer") { after ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!after) messy.forEach { (emoji, text) -> MiniRow(emoji, text) }
                     else {
-                        MiniRow("⭐", "Important · 2", strong = true, tint = MaterialTheme.colorScheme.primaryContainer)
-                        MiniRow("💬", "Alex: are we still on for 7?", indent = true)
-                        MiniRow("🔐", "Your code is 48••••", indent = true)
-                        MiniRow("🕓", "Later · News 1 · Games 1", tint = MaterialTheme.colorScheme.secondaryContainer)
-                        MiniRow("🗑️", "Junk · 2 kept out of sight", tint = MaterialTheme.colorScheme.surfaceVariant)
+                        MiniRow("⭐", "重要 · 2件", strong = true, tint = MaterialTheme.colorScheme.primaryContainer)
+                        MiniRow("💬", "たかし：今夜19時で大丈夫？", indent = true)
+                        MiniRow("🔐", "認証コードは 48•••• です", indent = true)
+                        MiniRow("🕓", "あとで · ニュース 1 · ゲーム 1", tint = MaterialTheme.colorScheme.secondaryContainer)
+                        MiniRow("🗑️", "不要 · 2件を非表示（アプリ内で確認可）", tint = MaterialTheme.colorScheme.surfaceVariant)
                         // Same number of rows as "before", so the text below doesn't jump on every loop.
-                        MiniRow("✨", "4 fewer interruptions", tint = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        MiniRow("✨", "不要な割り込みが 4件 減りました", tint = MaterialTheme.colorScheme.surfaceContainerHigh)
                     }
                 }
             }
@@ -252,21 +252,21 @@ private fun AccessStep(vm: MainViewModel, onGranted: () -> Unit, onSkip: () -> U
     }
     StepLayout(actions = {
         Actions(
-            "Open Android settings",
+            "Android 設定を開く",
             { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-            "Not now", onSkip,
+            "あとで", onSkip,
         )
     }) {
-        Title("Let NotiSift see your notifications", "It needs this to sort them. Android will show a strong warning next; here's what NotiSift actually does.")
+        Title("通知へのアクセスを許可", "通知を整理するために必要な権限です。次に Android の強い警告が出ますが、実際の動作は以下の通りです。")
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Promise(Icons.Outlined.Lock, "Stays on this phone", "Sorting runs on the phone. An AI is optional and only used if you add one.")
-                Promise(Icons.Outlined.TouchApp, "Never replies or taps for you", "Android's warning covers replying and buttons. NotiSift only reads and tidies.")
-                Promise(Icons.Outlined.Restore, "Nothing is deleted", "Everything it moves waits in the app, and any choice can be undone.")
+                Promise(Icons.Outlined.Lock, "端末内で安全に動作", "ルールベースの整理は端末内で完結します。外部AIはご自身でキーを設定した場合のみ使用します。")
+                Promise(Icons.Outlined.TouchApp, "勝手に返信や操作はしません", "Android の警告文には「返信等が可能」と出ますが、NotiSift は読み取りと整理のみを行います。")
+                Promise(Icons.Outlined.Restore, "通知が失われることはありません", "非表示にされた通知もすべてアプリ内に保持され、いつでも元の状態に戻せます。")
             }
         }
         Text(
-            "On the next screen: tap NotiSift, turn on Allow notification access, then Allow.",
+            "次の画面で「NotiSift」をタップし、「通知へのアクセスを許可」をオンにして「許可」を押してください。",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -299,15 +299,15 @@ private fun AppsStep(vm: MainViewModel, onNext: () -> Unit) {
     }
     val done = !scan.running && (scan.suggestions.isNotEmpty() || policies.isNotEmpty())
     StepLayout(actions = {
-        Actions("Continue", onNext, enabled = done)
+        Actions("次へ", onNext, enabled = done)
     }) {
-        Title("Setting up your apps", "NotiSift gives every app a starting choice. Chats, codes and money always stay on top.")
+        Title("アプリを初期設定中", "すべてのアプリに初期方針を割り当てます。チャット・認証コード・お金の通知は常に保護されます。")
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!done) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                        Text(scan.message ?: "Looking at your apps…", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                        Text(scan.message ?: "アプリ一覧を確認中…", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
                     }
                     LinearProgressIndicator(progress = { if (scan.total > 0) scan.done.toFloat() / scan.total else 0f }, modifier = Modifier.fillMaxWidth())
                 } else {
@@ -315,16 +315,16 @@ private fun AppsStep(vm: MainViewModel, onNext: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            "${scan.suggestions.size.takeIf { it > 0 } ?: policies.size} apps ready",
+                            "${scan.suggestions.size.takeIf { it > 0 } ?: policies.size} 個のアプリの準備が完了しました",
                             Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium,
                         )
                     }
                     if (byTier.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("⭐ On top" to byTier[Tier.IMPORTANT], "🤖 Smart" to byTier[null], "🕓 Later" to byTier[Tier.LATER]).forEach { (label, list) ->
+                        listOf("⭐ 重要" to byTier[Tier.IMPORTANT], "🤖 AI" to byTier[null], "🕓 あとで" to byTier[Tier.LATER]).forEach { (label, list) ->
                             Stat(label, list?.size ?: 0, Modifier.weight(1f))
                         }
                     }
-                    Text("Change any of them later in Apps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("どのアプリも「アプリ」タブからいつでも変更できます。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -376,23 +376,23 @@ private fun PreviewStep(vm: MainViewModel, onDone: () -> Unit) {
     val p = preview
     val rows = p?.rows.orEmpty()
     StepLayout(actions = {
-        Actions("Start sorting", turnOn, "Just watch for now", onDone, enabled = p != null)
+        Actions("整理を開始する", turnOn, "今はプレビューだけ見る", onDone, enabled = p != null)
         OutlinedHint()
     }) {
         if (p == null || rows.isEmpty()) {
             Title(
-                if (p == null) "Looking at your drawer…" else "You're all set",
-                if (p == null) "Seeing what NotiSift would do with what's there now."
-                else "Your drawer is clear right now. New notifications will be sorted the moment they arrive.",
+                if (p == null) "通知欄を確認中…" else "準備完了です",
+                if (p == null) "現在届いている通知をどう仕分けるかシミュレーションしています。"
+                else "現在通知欄は空です。これから通知が届くと自動的に仕分けられます。",
             )
             if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         } else {
             Title(
-                "${rows.size} in your drawer → ${p.count(Tier.IMPORTANT)} on top",
-                "This is your drawer right now, sorted. Nothing has moved yet.",
+                "通知 ${rows.size}件 → ${p.count(Tier.IMPORTANT)}件を上に残します",
+                "現在の通知欄の仕分けプレビューです。まだ実際の通知は移動していません。",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tier.entries.forEach { t -> Stat("${t.emoji} ${t.label}", p.count(t), Modifier.weight(1f), tierContainer(t)) }
+                Tier.entries.forEach { t -> Stat("${t.emoji} ${t.jaLabel()}", p.count(t), Modifier.weight(1f), tierContainer(t)) }
             }
             // A few from each tier: what gets set aside is the point, not just what stays.
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), shape = RoundedCornerShape(24.dp)) {
@@ -406,7 +406,7 @@ private fun PreviewStep(vm: MainViewModel, onDone: () -> Unit) {
                         )
                         list.take(PER_TIER).forEach { r -> PreviewLine(r) }
                         if (list.size > PER_TIER) Text(
-                            "+${list.size - PER_TIER} more", Modifier.padding(start = 16.dp, bottom = 4.dp),
+                            "他 ${list.size - PER_TIER} 件", Modifier.padding(start = 16.dp, bottom = 4.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -420,7 +420,7 @@ private fun PreviewStep(vm: MainViewModel, onDone: () -> Unit) {
 @Composable
 private fun OutlinedHint() {
     Text(
-        "You can pause or undo anything later. \"Just watch\" keeps your drawer as it is and shows what NotiSift would do.",
+        "あとからいつでも一時停止・復元できます。「プレビューだけ見る」では通知欄を変更せず判定結果のみを記録します。",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -429,9 +429,9 @@ private fun OutlinedHint() {
 private const val PER_TIER = 3
 
 private fun tierHeading(t: Tier) = when (t) {
-    Tier.IMPORTANT -> "Stays on top"
-    Tier.LATER -> "Waits quietly in Later"
-    Tier.JUNK -> "Out of sight in Junk"
+    Tier.IMPORTANT -> "上部に残る通知"
+    Tier.LATER -> "「あとで」に静かに待機"
+    Tier.JUNK -> "「不要」として非表示"
 }
 
 @Composable

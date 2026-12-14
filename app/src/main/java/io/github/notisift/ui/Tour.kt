@@ -54,13 +54,13 @@ import androidx.compose.ui.unit.dp
 data class TourStep(val target: String?, val title: String, val body: String)
 
 val firstRunTour = listOf(
-    TourStep(null, "Welcome to NotiSift", "It keeps what matters on top of your notification drawer and puts the noise aside. Here's a 30-second tour."),
-    TourStep("status", "Start here", "This card shows what NotiSift is doing and the one thing to do next: allow access, set up your apps, then preview before anything moves."),
-    TourStep("tiers", "Everything it sorted", "⭐ Important stays on top of your drawer. 🕓 Later waits here, grouped. 🗑️ Junk is hidden but kept in case you need it."),
-    TourStep("swipe", "Fix a mistake", "Swipe right to put something back on top, left when you're done. Every change can be undone."),
-    TourStep("nav-apps", "Choose per app", "Set any app to Important, Smart, Later or Junk. Most apps work best on Smart."),
-    TourStep("nav-settings", "Settings and AI", "AI is optional. Without it NotiSift uses built-in rules on your phone; add a key here for smarter sorting."),
-    TourStep("help", "Help anytime", "Tap ? for a short guide to every part of NotiSift, or to take this tour again."),
+    TourStep(null, "NotiSift へようこそ", "大切な通知だけを通知欄の上部に残し、不要なノイズを静かに整理します。30秒で使い方をご案内します。"),
+    TourStep("status", "ここからスタート", "現在の状態と次のステップが表示されます。アクセス許可・アプリ診断・プレビューを確認してから整理を開始できます。"),
+    TourStep("tiers", "仕分けられた通知", "⭐ 重要は通知欄の上部に残ります。🕓 あとではここにグループ分けして待機します。🗑️ 不要は非表示になりますが後から確認できます。"),
+    TourStep("swipe", "仕分けの修正", "右スワイプで「重要」に戻し、左スワイプで完了にします。すべての操作は元に戻せます。"),
+    TourStep("nav-apps", "アプリごとの設定", "各アプリを「重要」「AI」「あとで」「不要」から選べます。迷ったら「AI」がおすすめです。"),
+    TourStep("nav-settings", "設定と AI キー", "詳細設定から Gemini API キーを設定すると、1通ごとのAI判定と日本語ダイジェスト要約が有効になります。"),
+    TourStep("help", "いつでもヘルプ", "「?」をタップすると詳しいガイドの確認や、このツアーの再表示ができます。"),
 )
 
 /** Where tour targets are on screen, in root coordinates, so the overlay can spotlight them. */
@@ -108,14 +108,14 @@ fun TourOverlay(steps: List<TourStep>, targets: TourTargets, onDone: () -> Unit)
         val card = @Composable { modifier: Modifier ->
             Card(modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${index + 1} of ${steps.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("${index + 1} / ${steps.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(step.body, style = MaterialTheme.typography.bodyLarge)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!last) TextButton(onClick = onDone) { Text("Skip") }
+                        if (!last) TextButton(onClick = onDone) { Text("スキップ") }
                         Spacer(Modifier.weight(1f))
-                        if (index > 0) TextButton(onClick = { index-- }) { Text("Back") }
-                        Button(onClick = { if (last) onDone() else index++ }) { Text(if (last) "Got it" else "Next") }
+                        if (index > 0) TextButton(onClick = { index-- }) { Text("戻る") }
+                        Button(onClick = { if (last) onDone() else index++ }) { Text(if (last) "完了" else "次へ") }
                     }
                 }
             }

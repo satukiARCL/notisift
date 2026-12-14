@@ -147,7 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun acceptRule(s: RuleSuggestion) = viewModelScope.launch {
         setModeNow(s.packageName, s.appLabel, s.mode)
-        _toast.value = "${s.appLabel} now always goes to ${s.tier.label}"
+        _toast.value = "${s.appLabel} は今後常に「${s.tier.jaLabel()}」にします"
     }
 
     /** Groups relevant on this phone with their 14-day counts, busiest first. */
@@ -202,7 +202,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _toast.value = "Couldn't save settings: ${e.message ?: e.javaClass.simpleName}"
+                _toast.value = "設定を保存できませんでした: ${e.message ?: e.javaClass.simpleName}"
             }
         }
     }
@@ -287,12 +287,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         app.digest.requestRefresh()
         refreshShadeCount()
-        val what = if (chats.size == 1) ChatRules.chatName(chats.single().second) else "${chats.size} chats"
+        val what = if (chats.size == 1) ChatRules.chatName(chats.single().second) else "${chats.size}件のチャット"
         val message = when (mode) {
-            null -> "$what: back to normal"
-            ChatMode.ALWAYS -> "$what: always on top"
-            ChatMode.MENTIONS -> "$what: only when you're mentioned" + if (moved.isNotEmpty()) " · ${moved.size} moved to Later" else ""
-            ChatMode.MUTE -> "$what: muted" + if (moved.isNotEmpty()) " · ${moved.size} moved to Later" else ""
+            null -> "$what: 通常に戻しました"
+            ChatMode.ALWAYS -> "$what: 常に上部に表示"
+            ChatMode.MENTIONS -> "$what: メンション時のみ" + if (moved.isNotEmpty()) " · ${moved.size}件をあとでに移動" else ""
+            ChatMode.MUTE -> "$what: ミュート" + if (moved.isNotEmpty()) " · ${moved.size}件をあとでに移動" else ""
         }
         return UndoNotice(message) {
             app.settingsStore.update { it.copy(chatRules = before.chatRules) }
@@ -321,13 +321,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val file = io.github.notisift.data.Backup.build(app.awaitSettings(), dao.allPolicies(), dao.corrections(), System.currentTimeMillis())
             withContext(Dispatchers.IO) {
                 app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(io.github.notisift.data.Backup.encode(file).toByteArray()) }
-                    ?: error("Couldn't write the file")
+                    ?: error("ファイルに書き込めませんでした")
             }
-            "Saved ${file.apps.size} app choices and ${file.corrections.size} corrections. Your API key is not in the file."
+            "${file.apps.size}件のアプリ方針と ${file.corrections.size}件の修正履歴を保存しました（APIキーは含まれません）"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            "Export failed: ${e.message}"
+            "エクスポート失敗: ${e.message}"
         }
     }
 
@@ -346,7 +346,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         out.write(buffer, 0, n)
                     }
                     out.toString(Charsets.UTF_8.name())
-                } ?: error("Couldn't open the file")
+                } ?: error("ファイルを開けませんでした")
             }
             val file = io.github.notisift.data.Backup.decode(text)
             val existing = dao.allPolicies().associateBy { it.packageName }
@@ -360,14 +360,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.settingsStore.update { io.github.notisift.data.Backup.applyTo(it, file.settings) }
             app.digest.requestRefresh()
             val summary = io.github.notisift.data.ImportSummary(file.apps.size, file.corrections.size)
-            "Imported ${summary.apps} app choices and ${summary.corrections} corrections." +
-                if (app.awaitSettings().modelConfig.isUsable || file.settings.provider.isBlank()) "" else " Paste your API key in Settings → Advanced to turn the AI back on."
+            "${summary.apps}件のアプリ方針と ${summary.corrections}件の修正履歴を読み込みました。" +
+                if (app.awaitSettings().modelConfig.isUsable || file.settings.provider.isBlank()) "" else " 設定 → 詳細設定 で API キーを入力すると AI が有効になります。"
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
-            e.message ?: "That file isn't a NotiSift backup."
+            e.message ?: "NotiSift のバックアップファイルではありません。"
         } catch (e: Exception) {
-            "Import failed: ${e.message}"
+            "読み込み失敗: ${e.message}"
         }
     }
 
@@ -384,11 +384,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val draft = app.awaitSettings().copy(provider = io.github.notisift.llm.ProviderKind.OPENROUTER.id, apiKey = key, baseUrl = "", model = "", aiEnabled = true)
             testConnection(draft).join()
-            _toast.value = if (_connection.value.ok == true) "Connected to OpenRouter" else "Got your OpenRouter key, but the test failed. See Settings → Advanced."
+            _toast.value = if (_connection.value.ok == true) "OpenRouter に接続しました" else "OpenRouter キーを取得しましたが接続テストに失敗しました。設定 → 詳細設定 を確認してください。"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _toast.value = e.message ?: "Couldn't connect to OpenRouter"
+            _toast.value = e.message ?: "OpenRouter に接続できませんでした"
         } finally {
             _connecting.value = false
         }
@@ -410,7 +410,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _toast.value = "Couldn't save settings: ${e.message ?: e.javaClass.simpleName}"
+            _toast.value = "設定を保存できませんでした: ${e.message ?: e.javaClass.simpleName}"
         }
     }
 
@@ -442,12 +442,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Talk to NotiSift failed: ${e.javaClass.simpleName}")
-            AssistantReply.Unclear("Something went wrong. Try again in a moment.")
+            AssistantReply.Unclear("エラーが発生しました。少し時間を置いてもう一度お試しください。")
         }
         val by = when {
-            model == null || assistant.fellBack -> "built-in rules"
-            model.second -> "On-phone AI"
-            else -> cloudProvider() ?: "your AI model"
+            model == null || assistant.fellBack -> "端末内ルール"
+            model.second -> "端末内 AI"
+            else -> cloudProvider() ?: "AI モデル"
         }
         _ask.value = AskState.Done(message, reply, by)
     }
@@ -477,7 +477,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val keywords = proposals.any { it is Proposal.Keyword }
         val groupsChanged = proposals.any { it is Proposal.Group }
         app.digest.requestRefresh()
-        _undo.value = UndoNotice(if (proposals.size == 1) "Rule added" else "${proposals.size} rules added") {
+        _undo.value = UndoNotice(if (proposals.size == 1) "ルールを追加しました" else "${proposals.size}件のルールを追加しました") {
             // Only what this added is put back, so a setting changed since then is kept.
             chatUndos.asReversed().forEach { it() }
             if (keywords || groupsChanged) app.settingsStore.update {
@@ -508,7 +508,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.dao.clearHistory()
         app.digest.important.removeAll()
         app.digest.requestRefresh()
-        _toast.value = "Notification history deleted"
+        _toast.value = "通知履歴を削除しました"
     }
 
     fun refreshShadeCount() {
@@ -529,10 +529,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cleanNow() = viewModelScope.launch {
-        val listener = SiftListener.instance ?: run { _toast.value = "Allow notification access first"; return@launch }
+        val listener = SiftListener.instance ?: run { _toast.value = "先に通知アクセスを許可してください"; return@launch }
         val moved = listener.cleanNow()
         refreshShadeCount()
-        _toast.value = if (moved == 0) "Nothing new to move" else "Moved $moved here"
+        _toast.value = if (moved == 0) "新しく移動する通知はありませんでした" else "${moved}件を整理しました"
     }
 
     /** Saves only the connection fields of [draft], so other settings changed meanwhile (e.g. observe mode) survive. */
@@ -552,11 +552,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val client = LlmClient(config)
             val models = runCatching { client.listModels() }.getOrDefault(emptyList())
             val started = System.currentTimeMillis()
-            val sample = NotificationInput("test", "com.example.shop", "Example Shop", title = "Flash sale: 70% off today only", text = "Tap to shop the deals before midnight")
+            val sample = NotificationInput("test", "com.example.shop", "Example Shop", title = "タイムセール: 本日限定70%オフ", text = "今すぐチェック")
             val requests = Prompts.cleanupRequests(Prompts.notificationContext(sample, "shopping"), s.rules, "")
-            val verdict = DecisionEngine.toVerdict(requests, client.decideAll(requests)) ?: error("Model gave no usable answer")
+            val verdict = DecisionEngine.toVerdict(requests, client.decideAll(requests)) ?: error("モデルから有効な応答が得られませんでした")
             models to "${client.id}\n" +
-                "Sample promo → ${verdict.action.label} / ${verdict.category.label} (${(verdict.confidence * 100).toInt()}% sure) in ${System.currentTimeMillis() - started} ms"
+                "テスト結果 → ${verdict.action.jaLabel()} / ${verdict.category.jaLabel()} (確信度 ${(verdict.confidence * 100).toInt()}%) · ${System.currentTimeMillis() - started} ms"
         }
         _connection.value = result.fold(
             onSuccess = { (models, msg) -> ConnectionState(result = msg, ok = true, models = models) },
@@ -568,17 +568,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val config = saveConnection(draft).modelConfig
         val models = runCatching { LlmClient(config).listModels() }
         models.onSuccess { list -> _connection.update { it.copy(models = list) } }
-            .onFailure { e -> _connection.update { it.copy(result = "Could not list models: ${e.message}", ok = false) } }
+            .onFailure { e -> _connection.update { it.copy(result = "モデル一覧の取得に失敗: ${e.message}", ok = false) } }
         // Auto-select a sensible model if none is configured yet.
         if (config.model.isBlank()) models.getOrNull()?.let(ProviderDetector::pickCheapModel)?.let { m -> updateSettings { it.copy(model = m) } }
     }
 
     fun scanDevice() = viewModelScope.launch {
         if (_scan.value.running) return@launch
-        _scan.value = ScanState(running = true, message = "Reading installed apps…")
+        _scan.value = ScanState(running = true, message = "インストール済みアプリを読み込み中…")
         try {
             val profiles = DeviceScanner(app, dao).scan()
-            _scan.update { it.copy(total = profiles.size, message = "Asking ${if (app.currentModel() != null) "the AI" else "offline rules"} about ${profiles.size} apps…") }
+            _scan.update { it.copy(total = profiles.size, message = "${profiles.size}件のアプリを ${if (app.currentModel() != null) "AI" else "端末内ルール"} で診断中…") }
             // Batches of 30 apps take longer than one notification, so the scan gets a patient client.
             val scanModel = app.currentModel()?.let { app.awaitSettings().modelConfig }?.let { cfg -> runCatching { LlmClient(cfg, LlmClient.slowHttp) }.getOrNull() }
             val advisor = PolicyAdvisor(scanModel, app.awaitSettings().rules)
@@ -595,12 +595,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val ai = suggestions.count { it.byModel }
             _scan.value = ScanState(
                 done = suggestions.size, total = suggestions.size, suggestions = suggestions,
-                message = "${suggestions.size} apps scanned · $ai by AI, ${suggestions.size - ai} by offline rules",
+                message = "${suggestions.size}件を診断 · AI ${ai}件 / ルール ${suggestions.size - ai}件",
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _scan.value = ScanState(message = "Scan failed: ${e.message}")
+            _scan.value = ScanState(message = "診断失敗: ${e.message}")
         }
     }
 
@@ -615,7 +615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun applySuggestions(list: List<Suggestion>) = viewModelScope.launch {
         val (destructive, safe) = list.partition { it.mode == AppMode.BLOCK || it.mode == AppMode.SILENCE }
         safe.forEach { setModeNow(it.packageName, it.label, it.mode) }
-        _toast.value = "Applied ${safe.size}" + if (destructive.isNotEmpty()) " · ${destructive.size} block/silence left for you to confirm" else ""
+        _toast.value = "${safe.size}件を適用しました" + if (destructive.isNotEmpty()) " · 不要候補 ${destructive.size}件は個別確認のため保留" else ""
     }
 
     fun setMode(packageName: String, label: String, mode: AppMode) = viewModelScope.launch { setModeNow(packageName, label, mode) }
@@ -634,7 +634,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismiss(entry: Entry) = viewModelScope.launch {
         homeActed()
         val undo = clear(listOf(entry))
-        _undo.value = UndoNotice("Done: ${entry.title.ifBlank { entry.appLabel }.take(40)}", undo)
+        _undo.value = UndoNotice("完了: ${entry.title.ifBlank { entry.appLabel }.take(40)}", undo)
     }
 
     /**
@@ -667,7 +667,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (app.digest.openOriginal(entry)) {
             dao.markOpened(listOf(entry.id))
             clear(listOf(entry))
-        } else _toast.value = "Can't open ${entry.appLabel}"
+        } else _toast.value = "${entry.appLabel} を開けませんでした"
     }
 
     /** Clear on a group or day: exactly the items under that header, with Undo. */
@@ -687,7 +687,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _undo.value = UndoNotice(clearedMessage(all.size), undo)
     }
 
-    private fun clearedMessage(count: Int) = "Cleared $count · find ${if (count == 1) "it" else "them"} in Cleared"
+    private fun clearedMessage(count: Int) = "${count}件を削除しました · 「削除済み」から復元できます"
 
     /** Puts cleared notifications back: on Home, and in the drawer for ones NotiSift was showing there. */
     fun restore(entries: List<Entry>) = viewModelScope.launch {
@@ -698,7 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dao.setDismissed(ids, false)
         shown.forEach { app.digest.important.restore(it) }
         app.digest.requestRefresh()
-        _undo.value = UndoNotice("Restored ${entries.size}") {
+        _undo.value = UndoNotice("${entries.size}件を復元しました") {
             dao.setDismissed(ids, true)
             shown.forEach { app.digest.important.remove(it.key) }
             app.digest.requestRefresh()
@@ -711,7 +711,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val undoRule = teach(entry, Action.KEEP)
         if (entry.applied) app.digest.important.restore(entry.copy(action = Action.KEEP.id))
         app.digest.requestRefresh()
-        _undo.value = UndoNotice(if (entry.applied) "In the drawer · similar ones will be too" else "Similar ones will stay in the drawer") {
+        _undo.value = UndoNotice(if (entry.applied) "通知欄に表示しました · 類似通知も上部に残ります" else "類似通知も今後上部に残ります") {
             undoRule()
             if (entry.applied) app.digest.important.remove(entry.key)
             app.digest.requestRefresh()
@@ -725,7 +725,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val undoRule = teach(entry, Action.BLOCK)
         if (wasShowing) app.digest.important.remove(entry.key)
         app.digest.requestRefresh()
-        _undo.value = UndoNotice("Junk · similar ones will be too") {
+        _undo.value = UndoNotice("不要に設定しました · 類似通知も今後非表示になります") {
             undoRule()
             if (wasShowing) app.digest.important.restore(entry)
             app.digest.requestRefresh()
@@ -743,7 +743,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun forgetLearned() = viewModelScope.launch { dao.clearLearned(); _toast.value = "Learned decisions cleared" }
+    fun forgetLearned() = viewModelScope.launch { dao.clearLearned(); _toast.value = "学習済みキャッシュをリセットしました" }
 
     private fun startOfDay(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)

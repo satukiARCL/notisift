@@ -17,12 +17,13 @@ fun dayLabel(time: Long, now: Long, zone: ZoneId = ZoneId.systemDefault(), local
 
 private fun dayLabel(day: LocalDate, today: LocalDate, locale: Locale): String {
     val daysAgo = ChronoUnit.DAYS.between(day, today)
+    val isJa = locale.language == Locale.JAPANESE.language
     return when {
-        daysAgo <= 0L -> "Today"
-        daysAgo == 1L -> "Yesterday"
+        daysAgo <= 0L -> if (isJa) "今日" else "Today"
+        daysAgo == 1L -> if (isJa) "昨日" else "Yesterday"
         daysAgo < 7L -> day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-        day.year == today.year -> day.format(DateTimeFormatter.ofPattern("EEE, MMM d", locale))
-        else -> day.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", locale))
+        day.year == today.year -> day.format(DateTimeFormatter.ofPattern(if (isJa) "M月d日(E)" else "EEE, MMM d", locale))
+        else -> day.format(DateTimeFormatter.ofPattern(if (isJa) "yyyy年M月d日(E)" else "EEE, MMM d, yyyy", locale))
     }
 }
 
@@ -62,5 +63,6 @@ fun <T> drawerDays(items: List<T>, time: (T) -> Long, now: Long, maxRows: Int, z
     if (days.size <= maxRows) return days
     val kept = days.take(maxRows - 1)
     val older = days.drop(maxRows - 1)
-    return kept + DaySection(older.first().day, "Earlier", older.flatMap { it.items })
+    val earlierLabel = if (locale.language == Locale.JAPANESE.language) "それ以前" else "Earlier"
+    return kept + DaySection(older.first().day, earlierLabel, older.flatMap { it.items })
 }

@@ -28,6 +28,7 @@ import io.github.notisift.ui.GroupRow
 import io.github.notisift.ui.topGroups
 import io.github.notisift.ui.drawerDays
 import io.github.notisift.ui.emoji
+import io.github.notisift.ui.jaLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,8 +57,8 @@ class DigestNotifier(private val context: Context) {
         Tier.entries.forEach { manager.cancel(TAG, 2000 + it.ordinal) }
         Category.entries.forEach { manager.cancel(TAG, it.ordinal) }
         manager.createNotificationChannel(
-            NotificationChannel(DIGEST_CHANNEL, "Waiting groups", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Silent groups of notifications waiting in NotiSift"
+            NotificationChannel(DIGEST_CHANNEL, "待機中のグループ", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "NotiSift で待機中の静かな通知グループ"
                 setShowBadge(false)
             },
         )
@@ -71,8 +72,8 @@ class DigestNotifier(private val context: Context) {
         manager.deleteNotificationChannel("restored")
         // The original already rang when it arrived, so NotiSift's copy never makes a second sound.
         manager.createNotificationChannel(
-            NotificationChannel(ImportantStack.CHANNEL, "Important", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Your important notifications, gathered at the top of the drawer"
+            NotificationChannel(ImportantStack.CHANNEL, "重要", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "通知欄の上部にまとめられた重要な通知"
                 setSound(null, null)
                 enableVibration(false)
             },
@@ -147,10 +148,10 @@ class DigestNotifier(private val context: Context) {
             if (SUMMARY_ID in active) pacer.run { manager.cancel(TAG, SUMMARY_ID) }
             return
         }
-        val lines = groups.map { "${it.key.emoji()} ${it.key.label} · ${it.value.size}" }
+        val lines = groups.map { "${it.key.emoji()} ${it.key.jaLabel()} · ${it.value.size}件" }
         val summary = Notification.Builder(context, DIGEST_CHANNEL)
             .setSmallIcon(R.drawable.ic_sift)
-            .setContentTitle("${later.size} waiting in NotiSift")
+            .setContentTitle("${later.size}件が NotiSift で待機中")
             .setContentText(groups.joinToString(" · ") { "${it.key.emoji()} ${it.value.size}" })
             .setStyle(Notification.InboxStyle().also { st -> lines.take(6).forEach(st::addLine) })
             .setGroup(GROUP)
@@ -166,14 +167,14 @@ class DigestNotifier(private val context: Context) {
     private suspend fun postGroup(category: Category, entries: List<Entry>, rank: Int) {
         val apps = entries.map { it.appLabel }.distinct()
         val ai = aiLine(category, entries)
-        val style = Notification.InboxStyle().setBigContentTitle("${category.emoji()} ${category.label} · ${entries.size}")
+        val style = Notification.InboxStyle().setBigContentTitle("${category.emoji()} ${category.jaLabel()} · ${entries.size}件")
         ai?.let { style.addLine("✨ $it") }
         entries.take(5).forEach { e -> style.addLine("${e.appLabel}: ${e.title.takeIf { it.isNotBlank() && it != e.appLabel } ?: e.text}".take(90)) }
-        if (entries.size > 5) style.setSummaryText("+${entries.size - 5} more")
+        if (entries.size > 5) style.setSummaryText("他${entries.size - 5}件")
         val n = Notification.Builder(context, DIGEST_CHANNEL)
             .setSmallIcon(R.drawable.ic_sift)
-            .setContentTitle("${category.emoji()} ${category.label} · ${entries.size}")
-            .setContentText(ai?.let { "✨ $it" } ?: (apps.take(3).joinToString(", ") + if (apps.size > 3) " +${apps.size - 3}" else ""))
+            .setContentTitle("${category.emoji()} ${category.jaLabel()} · ${entries.size}件")
+            .setContentText(ai?.let { "✨ $it" } ?: (apps.take(3).joinToString(", ") + if (apps.size > 3) " 他${apps.size - 3}件" else ""))
             .setStyle(style)
             .setGroup(GROUP)
             .setSortKey("%02d".format(rank))
@@ -181,7 +182,7 @@ class DigestNotifier(private val context: Context) {
             .setShowWhen(false)
             .setWhen(bottomWhen(slot = rank + 1))
             .setContentIntent(open(Tier.LATER, category))
-            .addAction(Notification.Action.Builder(null, "Clear", clearIntent(category)).build())
+            .addAction(Notification.Action.Builder(null, "クリア", clearIntent(category)).build())
             .build()
         pacer.notifyIfChanged(manager, TAG, groupId(category), n)
     }
@@ -192,21 +193,21 @@ class DigestNotifier(private val context: Context) {
      */
     private suspend fun postDayStack(day: DaySection<Entry>, rows: List<GroupRow<Category, Entry>>, slot: Int) {
         val stack = "$GROUP.day$slot"
-        val title = "${dayEmoji(day)} ${day.title} · ${day.items.size}"
+        val title = "${dayEmoji(day)} ${day.title} · ${day.items.size}件"
         // Today's stack sits above Yesterday's: one UI orders stacks and their rows by `when`.
         val base = slot * (MAX_DAY_GROUPS + 2)
         rows.forEachIndexed { i, row ->
             val category = row.key
-            val rowTitle = if (category != null) "${category.emoji()} ${category.label} · ${row.items.size}"
-            else "➕ More groups · ${row.items.size}"
+            val rowTitle = if (category != null) "${category.emoji()} ${category.jaLabel()} · ${row.items.size}件"
+            else "➕ その他のグループ · ${row.items.size}件"
             val apps = row.items.map { it.appLabel }.distinct()
             val ai = category?.let { aiLine(it, row.items, day.title) }
-            val text = ai?.let { "✨ $it" } ?: if (category != null) apps.take(3).joinToString(", ") + if (apps.size > 3) " +${apps.size - 3}" else ""
+            val text = ai?.let { "✨ $it" } ?: if (category != null) apps.take(3).joinToString(", ") + if (apps.size > 3) " 他${apps.size - 3}件" else ""
             else row.groups.joinToString(" · ") { (c, list) -> "${c.emoji()} ${list.size}" }
             val style = Notification.InboxStyle().setBigContentTitle("$rowTitle · ${day.title}")
             ai?.let { style.addLine("✨ $it") }
             row.items.take(ROW_LINES).forEach { e -> style.addLine(lineFor(e, showGroup = category == null)) }
-            if (row.items.size > ROW_LINES) style.addLine("+${row.items.size - ROW_LINES} more · tap to see all")
+            if (row.items.size > ROW_LINES) style.addLine("他 ${row.items.size - ROW_LINES}件 · タップで一覧を表示")
             val n = Notification.Builder(context, DIGEST_CHANNEL)
                 .setSmallIcon(R.drawable.ic_sift)
                 .setContentTitle(rowTitle)
@@ -220,7 +221,7 @@ class DigestNotifier(private val context: Context) {
                 .setShowWhen(false)
                 .setWhen(bottomWhen(slot = base + i + 1))
                 .setContentIntent(open(Tier.LATER, category))
-                .addAction(Notification.Action.Builder(null, "Clear", clearIds(dayRowId(slot, i), row.items)).build())
+                .addAction(Notification.Action.Builder(null, "クリア", clearIds(dayRowId(slot, i), row.items)).build())
                 .build()
             pacer.notifyIfChanged(manager, TAG, dayRowId(slot, i), n)
         }
@@ -229,7 +230,7 @@ class DigestNotifier(private val context: Context) {
             .setContentTitle(title)
             .setContentText(rows.flatMap { it.groups }.take(5).joinToString(" · ") { (c, list) -> "${c.emoji()} ${list.size}" })
             .setStyle(Notification.InboxStyle().setBigContentTitle(title).also { st ->
-                rows.forEach { r -> st.addLine(r.key?.let { "${it.emoji()} ${it.label} · ${r.items.size}" } ?: "➕ More groups · ${r.items.size}") }
+                rows.forEach { r -> st.addLine(r.key?.let { "${it.emoji()} ${it.jaLabel()} · ${r.items.size}件" } ?: "➕ その他のグループ · ${r.items.size}件") }
             })
             // One UI labels a folded stack with this, so it carries the count, not just the day.
             .setSubText(title)
@@ -239,7 +240,7 @@ class DigestNotifier(private val context: Context) {
             .setShowWhen(false)
             .setWhen(bottomWhen(slot = base))
             .setContentIntent(open(Tier.LATER, null))
-            .addAction(Notification.Action.Builder(null, "Clear all", clearIds(DAY_BASE + slot, day.items)).build())
+            .addAction(Notification.Action.Builder(null, "すべてクリア", clearIds(DAY_BASE + slot, day.items)).build())
             .build()
         pacer.notifyIfChanged(manager, TAG, DAY_BASE + slot, summary)
     }
@@ -352,7 +353,7 @@ class DigestNotifier(private val context: Context) {
         listOf(DAY_BASE + slot) + (0..MAX_DAY_GROUPS).map { dayRowId(slot, it) }
     }
 
-    private fun dayEmoji(day: DaySection<Entry>) = if (day.title == "Today") "🕓" else "📅"
+    private fun dayEmoji(day: DaySection<Entry>) = if (day.title == "Today" || day.title == "今日") "🕓" else "📅"
 
     /** The entries behind each day row, so swiping one away marks exactly those done. */
     @Volatile private var dayIds: Map<Int, List<Long>> = emptyMap()
@@ -404,7 +405,7 @@ class DigestNotifier(private val context: Context) {
         )
         val n = Notification.Builder(context, DIGEST_CHANNEL)
             .setSmallIcon(R.drawable.ic_sift)
-            .setContentTitle("📌 Running in background · ${labels.size}")
+            .setContentTitle("📌 バックグラウンド実行中 · ${labels.size}件")
             .setContentText(labels.joinToString(", "))
             .setGroup(GROUP)
             .setSortKey("!")
@@ -413,7 +414,7 @@ class DigestNotifier(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setWhen(bottomWhen())
-            .addAction(Notification.Action.Builder(null, "Show", show).build())
+            .addAction(Notification.Action.Builder(null, "表示", show).build())
             .build()
         pacer.notifyIfChanged(manager, TAG, RUNNING_ID, n)
     }
