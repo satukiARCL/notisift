@@ -38,8 +38,15 @@ enum class ProviderKind(
         listOf("claude-haiku-5-5", "claude-sonnet-5-5"),
     ),
     GEMINI(
-        "gemini", "Google Gemini", Protocol.GEMINI, "https://generativelanguage.googleapis.com", "gemini-2.5-flash-lite",
-        listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"),
+        "gemini", "Google Gemini", Protocol.GEMINI, "https://generativelanguage.googleapis.com", "gemini-4-hydrogen",
+        listOf(
+            "gemini-4-hydrogen",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+        ),
     ),
     OPENROUTER("openrouter", "OpenRouter", Protocol.OPENAI_CHAT, "https://openrouter.ai/api/v1", ""),
     GROQ("groq", "Groq", Protocol.OPENAI_CHAT, "https://api.groq.com/openai/v1", ""),
@@ -129,8 +136,11 @@ object ProviderDetector {
 
     /** Prefer small/fast models when we have to choose one from a list for the user. */
     fun pickCheapModel(models: List<String>): String? {
-        val hints = listOf("luna", "haiku", "flash-lite", "flash", "mini", "nano", "small", "8b", "7b", "lite")
-        val usable = models.filterNot { m -> listOf("embed", "whisper", "tts", "image", "dall", "moderation", "audio", "vision-only").any { it in m.lowercase() } }
+        val hints = listOf("luna", "haiku", "hydrogen", "flash-lite", "flash", "mini", "nano", "small", "8b", "7b", "lite")
+        val usable = models.filterNot { m ->
+            listOf("embed", "whisper", "tts", "image", "dall", "moderation", "audio", "vision-only", "live", "transcribe", "robotics", "lyria", "genie", "omni", "decision")
+                .any { it in m.lowercase() }
+        }
         return hints.firstNotNullOfOrNull { h -> usable.firstOrNull { h in it.lowercase() } } ?: usable.firstOrNull()
     }
 }

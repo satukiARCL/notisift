@@ -111,23 +111,23 @@ class LlmClient(
 
     suspend fun completeJson(request: JsonRequest): JsonObject = withContext(Dispatchers.IO) {
         val model = config.model.ifBlank { listModels().let(ProviderDetector::pickCheapModel) ?: throw LlmException("No model configured") }
-        val tryDisableThinking = config.kind.protocol == Protocol.GEMINI && !thinkingConfigUnsupported && supportsDisableThinking(model)
+        val thinkingConfig = if (config.kind.protocol == Protocol.GEMINI && !thinkingConfigUnsupported) geminiThinkingConfig(model) else null
         val text = try {
-            send(model, request, structured = !schemaUnsupported, disableThinking = tryDisableThinking)
+            send(model, request, structured = !schemaUnsupported, thinkingConfig = thinkingConfig)
         } catch (e: LlmException) {
-            if (tryDisableThinking && e.httpCode == 400) {
+            if (thinkingConfig != null && e.httpCode == 400) {
                 thinkingConfigUnsupported = true
                 try {
-                    send(model, request, structured = !schemaUnsupported, disableThinking = false)
+                    send(model, request, structured = !schemaUnsupported, thinkingConfig = null)
                 } catch (e2: LlmException) {
                     if (schemaUnsupported || e2.httpCode !in setOf(400, 404, 415, 422)) throw e2
                     schemaUnsupported = true
-                    send(model, request, structured = false, disableThinking = false)
+                    send(model, request, structured = false, thinkingConfig = null)
                 }
             } else {
                 if (schemaUnsupported || e.httpCode !in setOf(400, 404, 415, 422)) throw e
                 schemaUnsupported = true
-                send(model, request, structured = false, disableThinking = false)
+                send(model, request, structured = false, thinkingConfig = null)
             }
         }
         JsonExtract.firstObject(text) ?: throw LlmException("Model did not return JSON")
@@ -145,7 +145,7 @@ class LlmClient(
         }.sorted()
     }
 
-    private suspend fun send(model: String, r: JsonRequest, structured: Boolean, disableThinking: Boolean = false): String {
+    private suspend fun send(model: String, r: JsonRequest, structured: Boolean, thinkingConfig: JsonObject? = null): String {
         val system = if (structured) r.system else r.system + "\n\nReply with ONLY one JSON object matching this JSON Schema, no prose:\n" + r.schema
         return when (config.kind.protocol) {
             Protocol.DECISIONS -> throw LlmException("Decision APIs do not take free-form prompts")
@@ -189,9 +189,9 @@ class LlmClient(
                         add(buildJsonObject { put("role", "user"); put("parts", buildJsonArray { add(buildJsonObject { put("text", r.user) }) }) })
                     })
                     put("generationConfig", buildJsonObject {
-                        put("maxOutputTokens", maxOf(r.maxTokens, if (disableThinking) GEMINI_MIN_OUTPUT_TOKENS else GEMINI_THINKING_MIN_OUTPUT_TOKENS))
+                        put("maxOutputTokens", maxOf(r.maxTokens, if (thinkingConfig != null) GEMINI_MIN_OUTPUT_TOKENS else GEMINI_THINKING_MIN_OUTPUT_TOKENS))
                         if (structured) put("responseMimeType", "application/json")
-                        if (disableThinking) put("thinkingConfig", buildJsonObject { put("thinkingBudget", 0) })
+                        if (thinkingConfig != null) put("thinkingConfig", thinkingConfig)
                     })
                 }
                 parseGemini(post("${root("/v1beta")}/v1beta/models/$geminiModel:generateContent", body))
@@ -241,10 +241,24 @@ class LlmClient(
     companion object {
         private val JSON_TYPE = "application/json".toMediaType()
         private const val MAX_BODY = 2L * 1024 * 1024
-        private const val GEMINI_MIN_OUTPUT_TOKENS = 1024
-        private const val GEMINI_THINKING_MIN_OUTPUT_TOKENS = 4096
+        private const val GEMINI_MIN_OUTPUT_TOKENS = 2048
+        private const val GEMINI_THINKING_MIN_OUTPUT_TOKENS = 8192
 
-        internal fun supportsDisableThinking(model: String): Boolean = "gemini-2.5-flash" in model.lowercase()
+        internal fun geminiThinkingConfig(model: String): JsonObject? {
+            val m = model.trim().removePrefix("models/").lowercase()
+            return when {
+                m.startsWith("gemini-4-") || m.startsWith("gemini-3.8-flash") ->
+                    buildJsonObject { put("thinkingLevel", "LOW") }
+                m.startsWith("gemini-3.6-flash") || m.startsWith("gemini-3.5-flash") ||
+                    m.startsWith("gemini-3.1-flash") || m.startsWith("gemini-3-flash") ->
+                    buildJsonObject { put("thinkingLevel", "MINIMAL") }
+                m.startsWith("gemini-3.1-pro") ->
+                    buildJsonObject { put("thinkingLevel", "LOW") }
+                "gemini-2.5-flash" in m ->
+                    buildJsonObject { put("thinkingBudget", 0) }
+                else -> null
+            }
+        }
 
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

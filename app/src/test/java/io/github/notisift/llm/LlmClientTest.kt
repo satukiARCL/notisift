@@ -142,6 +142,32 @@ class LlmClientTest {
         assertEquals("application/json", secondCfg["responseMimeType"]?.jsonPrimitive?.content)
     }
 
+    @Test fun `gemini 4 hydrogen sends LOW thinkingLevel and includes schema`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"keep\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-4-hydrogen").completeJson(request)
+        assertEquals("keep", out["action"]?.jsonPrimitive?.content)
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val systemText = body["systemInstruction"]!!.jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(systemText.contains("\"type\":\"object\""))
+        val genCfg = body["generationConfig"]!!.jsonObject
+        assertEquals("LOW", genCfg["thinkingConfig"]!!.jsonObject["thinkingLevel"]?.jsonPrimitive?.content)
+        assertTrue(genCfg["maxOutputTokens"]!!.jsonPrimitive.int >= 2048)
+    }
+
+    @Test fun `gemini 35 flash lite sends MINIMAL thinkingLevel`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"silence\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-3.5-flash-lite").completeJson(request)
+        assertEquals("silence", out["action"]?.jsonPrimitive?.content)
+        val genCfg = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["generationConfig"]!!.jsonObject
+        assertEquals("MINIMAL", genCfg["thinkingConfig"]!!.jsonObject["thinkingLevel"]?.jsonPrimitive?.content)
+        assertTrue(genCfg["maxOutputTokens"]!!.jsonPrimitive.int >= 2048)
+    }
+
+    @Test fun `gemini provider defaults to gemini-4-hydrogen`() {
+        assertEquals("gemini-4-hydrogen", ProviderKind.GEMINI.defaultModel)
+        assertEquals("gemini-4-hydrogen", ProviderDetector.pickCheapModel(listOf("gemini-4-carbon", "gemini-4-live", "gemini-4-hydrogen")))
+    }
+
     @Test fun `blank model is auto-picked from the provider list`() = runTest {
         server.enqueue(MockResponse().setBody("""{"data":[{"id":"big-model"},{"id":"text-embedding-3"},{"id":"fast-mini"}]}"""))
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"{\"ok\":true}"}}]}"""))
