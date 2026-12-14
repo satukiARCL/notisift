@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -70,6 +71,7 @@ class LlmClient(
 ) : DecisionModel {
 
     @Volatile private var schemaUnsupported = false
+    @Volatile private var thinkingConfigUnsupported = false
 
     init {
         val url = config.baseUrl.toHttpUrlOrNull() ?: throw LlmException("Base URL is not a valid URL")
@@ -109,12 +111,24 @@ class LlmClient(
 
     suspend fun completeJson(request: JsonRequest): JsonObject = withContext(Dispatchers.IO) {
         val model = config.model.ifBlank { listModels().let(ProviderDetector::pickCheapModel) ?: throw LlmException("No model configured") }
+        val tryDisableThinking = config.kind.protocol == Protocol.GEMINI && !thinkingConfigUnsupported && supportsDisableThinking(model)
         val text = try {
-            send(model, request, structured = !schemaUnsupported)
+            send(model, request, structured = !schemaUnsupported, disableThinking = tryDisableThinking)
         } catch (e: LlmException) {
-            if (schemaUnsupported || e.httpCode !in setOf(400, 404, 415, 422)) throw e
-            schemaUnsupported = true
-            send(model, request, structured = false)
+            if (tryDisableThinking && e.httpCode == 400) {
+                thinkingConfigUnsupported = true
+                try {
+                    send(model, request, structured = !schemaUnsupported, disableThinking = false)
+                } catch (e2: LlmException) {
+                    if (schemaUnsupported || e2.httpCode !in setOf(400, 404, 415, 422)) throw e2
+                    schemaUnsupported = true
+                    send(model, request, structured = false, disableThinking = false)
+                }
+            } else {
+                if (schemaUnsupported || e.httpCode !in setOf(400, 404, 415, 422)) throw e
+                schemaUnsupported = true
+                send(model, request, structured = false, disableThinking = false)
+            }
         }
         JsonExtract.firstObject(text) ?: throw LlmException("Model did not return JSON")
     }
@@ -131,7 +145,7 @@ class LlmClient(
         }.sorted()
     }
 
-    private suspend fun send(model: String, r: JsonRequest, structured: Boolean): String {
+    private suspend fun send(model: String, r: JsonRequest, structured: Boolean, disableThinking: Boolean = false): String {
         val system = if (structured) r.system else r.system + "\n\nReply with ONLY one JSON object matching this JSON Schema, no prose:\n" + r.schema
         return when (config.kind.protocol) {
             Protocol.DECISIONS -> throw LlmException("Decision APIs do not take free-form prompts")
@@ -167,17 +181,20 @@ class LlmClient(
                 parseAnthropic(post("${root("/v1")}/v1/messages", body))
             }
             Protocol.GEMINI -> {
+                val geminiModel = model.trim().removePrefix("models/")
+                val geminiSystem = r.system + "\n\nReply with ONLY one JSON object matching this JSON Schema, no prose:\n" + r.schema
                 val body = buildJsonObject {
-                    put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) }) })
+                    put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", geminiSystem) }) }) })
                     put("contents", buildJsonArray {
                         add(buildJsonObject { put("role", "user"); put("parts", buildJsonArray { add(buildJsonObject { put("text", r.user) }) }) })
                     })
                     put("generationConfig", buildJsonObject {
-                        put("maxOutputTokens", r.maxTokens)
+                        put("maxOutputTokens", maxOf(r.maxTokens, if (disableThinking) GEMINI_MIN_OUTPUT_TOKENS else GEMINI_THINKING_MIN_OUTPUT_TOKENS))
                         if (structured) put("responseMimeType", "application/json")
+                        if (disableThinking) put("thinkingConfig", buildJsonObject { put("thinkingBudget", 0) })
                     })
                 }
-                parseGemini(post("${root("/v1beta")}/v1beta/models/$model:generateContent", body))
+                parseGemini(post("${root("/v1beta")}/v1beta/models/$geminiModel:generateContent", body))
             }
         }
     }
@@ -224,6 +241,10 @@ class LlmClient(
     companion object {
         private val JSON_TYPE = "application/json".toMediaType()
         private const val MAX_BODY = 2L * 1024 * 1024
+        private const val GEMINI_MIN_OUTPUT_TOKENS = 1024
+        private const val GEMINI_THINKING_MIN_OUTPUT_TOKENS = 4096
+
+        internal fun supportsDisableThinking(model: String): Boolean = "gemini-2.5-flash" in model.lowercase()
 
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -270,10 +291,24 @@ class LlmClient(
             (o["content"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
                 .joinToString("").ifBlank { throw LlmException("No text in Anthropic response") }
 
-        fun parseGemini(o: JsonObject): String =
-            (o["candidates"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray.orEmpty()
-                .mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
-                .joinToString("").ifBlank { throw LlmException("No text in Gemini response") }
+        fun parseGemini(o: JsonObject): String {
+            val candidate = (o["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+            val parts = ((candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray).orEmpty()
+            val text = parts.mapNotNull { element ->
+                val part = element as? JsonObject ?: return@mapNotNull null
+                if (part["thought"]?.jsonPrimitive?.booleanOrNull == true) return@mapNotNull null
+                part["text"]?.jsonPrimitive?.contentOrNull
+            }.joinToString("")
+            if (text.isNotBlank()) return text
+            val finishReason = candidate?.get("finishReason")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val blockReason = (o["promptFeedback"] as? JsonObject)?.get("blockReason")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val details = listOfNotNull(
+                finishReason?.let { "finishReason=$it" },
+                blockReason?.let { "blockReason=$it" },
+            )
+            val suffix = if (details.isEmpty()) "" else " (${details.joinToString(", ")})"
+            throw LlmException("No text in Gemini response$suffix")
+        }
 
         private fun errorMessage(raw: String): String = runCatching {
             val e = Json.parseToJsonElement(raw).jsonObject["error"]

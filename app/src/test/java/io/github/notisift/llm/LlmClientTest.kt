@@ -3,6 +3,7 @@ package io.github.notisift.llm
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -90,6 +91,55 @@ class LlmClientTest {
         val sent = server.takeRequest()
         assertEquals("/v1beta/models/gemini-x:generateContent", sent.path)
         assertEquals("k", sent.getHeader("x-goog-api-key"))
+    }
+
+    @Test fun `gemini 25 flash disables thinking, includes schema in systemInstruction, and ensures output tokens`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"keep\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-2.5-flash-lite").completeJson(request)
+        assertEquals("keep", out["action"]?.jsonPrimitive?.content)
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val systemText = body["systemInstruction"]!!.jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(systemText.contains("\"type\":\"object\""))
+        val genCfg = body["generationConfig"]!!.jsonObject
+        assertEquals("application/json", genCfg["responseMimeType"]?.jsonPrimitive?.content)
+        assertTrue(genCfg["maxOutputTokens"]!!.jsonPrimitive.int >= 1024)
+        assertEquals(0, genCfg["thinkingConfig"]!!.jsonObject["thinkingBudget"]!!.jsonPrimitive.int)
+    }
+
+    @Test fun `gemini 25 pro omits thinkingConfig and reserves larger output token budget`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"keep\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-2.5-pro").completeJson(request)
+        assertEquals("keep", out["action"]?.jsonPrimitive?.content)
+        val genCfg = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["generationConfig"]!!.jsonObject
+        assertFalse("thinkingConfig" in genCfg)
+        assertTrue(genCfg["maxOutputTokens"]!!.jsonPrimitive.int >= 4096)
+    }
+
+    @Test fun `gemini ignores thought parts and surfaces finishReason on empty text`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"thought":true,"text":"{\"action\":\"wrong\"}"},{"text":"{\"action\":\"keep\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-2.5-flash").completeJson(request)
+        assertEquals("keep", out["action"]?.jsonPrimitive?.content)
+
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"finishReason":"MAX_TOKENS","content":{"role":"model"}}]}"""))
+        try {
+            client(ProviderKind.GEMINI, model = "gemini-2.5-flash").completeJson(request)
+            fail("expected error")
+        } catch (e: LlmException) {
+            assertTrue(e.message!!.contains("No text in Gemini response"))
+            assertTrue(e.message!!.contains("MAX_TOKENS"))
+        }
+    }
+
+    @Test fun `gemini retries without thinkingConfig when rejected with 400`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"thinkingConfig not supported"}}"""))
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"keep\"}"}]}}]}"""))
+        val out = client(ProviderKind.GEMINI, model = "gemini-2.5-flash").completeJson(request)
+        assertEquals("keep", out["action"]?.jsonPrimitive?.content)
+        val firstCfg = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["generationConfig"]!!.jsonObject
+        val secondCfg = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["generationConfig"]!!.jsonObject
+        assertTrue("thinkingConfig" in firstCfg)
+        assertFalse("thinkingConfig" in secondCfg)
+        assertEquals("application/json", secondCfg["responseMimeType"]?.jsonPrimitive?.content)
     }
 
     @Test fun `blank model is auto-picked from the provider list`() = runTest {
